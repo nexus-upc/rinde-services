@@ -159,6 +159,8 @@ services:
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:?Configurar RABBITMQ_USERNAME}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Configurar RABBITMQ_PASSWORD}
       IAM_SERVICE_URL: http://iam:8081
+      TRIP_SERVICE_URL: http://trip:8082
+      INCIDENT_SERVICE_URL: http://incident:8085
     ports:
       - "127.0.0.1:${FLEET_PORT:-8083}:8083"
     depends_on:
