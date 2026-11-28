@@ -91,11 +91,11 @@ class GatewayRoutingIntegrationTest extends AbstractGatewayIntegrationTest {
   }
 
   @Test
-  void routesTripExpensesToExpenseServiceAndSettlementToMonolith() {
+  void routesTripExpensesToExpenseServiceAndSettlementToSettlementService() {
     String token = validToken();
     EXPENSE.stubFor(get(urlEqualTo("/api/v1/trips/123/expenses")).willReturn(okJson("[]")));
     EXPENSE.stubFor(get(urlEqualTo("/api/v1/expenses/456")).willReturn(okJson("{}")));
-    MONOLITH.stubFor(get(urlEqualTo("/api/v1/trips/123/settlement")).willReturn(okJson("{}")));
+    SETTLEMENT.stubFor(get(urlEqualTo("/api/v1/trips/123/settlement")).willReturn(okJson("{}")));
 
     for (String path :
         new String[] {
@@ -114,8 +114,9 @@ class GatewayRoutingIntegrationTest extends AbstractGatewayIntegrationTest {
         getRequestedFor(urlEqualTo("/api/v1/trips/123/expenses"))
             .withHeader(AUTHORIZATION, equalTo("Bearer " + token)));
     EXPENSE.verify(getRequestedFor(urlEqualTo("/api/v1/expenses/456")));
-    MONOLITH.verify(1, anyRequestedFor(anyUrl()));
-    MONOLITH.verify(getRequestedFor(urlEqualTo("/api/v1/trips/123/settlement")));
+    SETTLEMENT.verify(1, anyRequestedFor(anyUrl()));
+    SETTLEMENT.verify(getRequestedFor(urlEqualTo("/api/v1/trips/123/settlement")));
+    MONOLITH.verify(0, anyRequestedFor(anyUrl()));
     TRIP.verify(0, anyRequestedFor(anyUrl()));
   }
 
@@ -144,11 +145,11 @@ class GatewayRoutingIntegrationTest extends AbstractGatewayIntegrationTest {
   }
 
   @Test
-  void routesTripAdvancesToTheMonolithNextToTheSettlement() {
+  void routesTripAdvancesToTheSettlementService() {
     String token = validToken();
-    MONOLITH.stubFor(
+    SETTLEMENT.stubFor(
         get(urlEqualTo("/api/v1/trips/123/advances")).willReturn(okJson("[]")));
-    MONOLITH.stubFor(
+    SETTLEMENT.stubFor(
         post(urlEqualTo("/api/v1/trips/123/advances"))
             .willReturn(
                 aResponse()
@@ -173,10 +174,11 @@ class GatewayRoutingIntegrationTest extends AbstractGatewayIntegrationTest {
         .expectStatus()
         .isCreated();
 
-    MONOLITH.verify(
+    SETTLEMENT.verify(
         getRequestedFor(urlEqualTo("/api/v1/trips/123/advances"))
             .withHeader(AUTHORIZATION, equalTo("Bearer " + token)));
-    MONOLITH.verify(postRequestedFor(urlEqualTo("/api/v1/trips/123/advances")));
+    SETTLEMENT.verify(postRequestedFor(urlEqualTo("/api/v1/trips/123/advances")));
+    MONOLITH.verify(0, anyRequestedFor(anyUrl()));
     TRIP.verify(0, anyRequestedFor(anyUrl()));
   }
 
