@@ -103,6 +103,7 @@ El archivo `gateway/src/main/resources/application.yml` evalúa las rutas por su
 | `/api/v1/tenants/**`, `/api/v1/users/**` | `iam-service` | 1 | `iam` (`IAM_SERVICE_URL`) | Sí en `/tenants/current` y `/users/**` | C7 |
 | `/api/v1/trips/*/settlement/**`, `/api/v1/trips/*/advances` | `monolith-trip-children` | 5 | `core` (`MONOLITH_URL`) | Sí (empresa) | C10 |
 | `/api/v1/trips/**` | `trip-service` | 8 | `trip` (`TRIP_SERVICE_URL`) | Sí (empresa) | C10, C11 |
+| `/api/v1/platform/billing/**` | `platform-billing` | 1 | `subscription` (`SUBSCRIPTION_SERVICE_URL`) | Sí (plataforma) | C12 |
 | `/api/internal/**` | `internal-denied` | 4 | Ninguno (404 por `PathGuardGlobalFilter`) | No aplica | Todos |
 
 Confirmación explícita de precedencia en el gateway: ninguna entrada con `order` de `0` a `11` captura `/api/v1/notifications/**` ni `/api/v1/dashboard/**`, por lo que ambas caen en `monolith-service` (`order: 12`) sin requerir cambios en el gateway mientras permanezcan en `core`. Asimismo, `AnonymousRequestMatcher` solo permite sin token `POST /api/v1/tenants` y `POST /api/v1/tenants/*/verification`, de modo que `GET /api/v1/tenants/current`, `PATCH /api/v1/tenants/current`, `PATCH /api/v1/users/me` y `POST /api/v1/users/me/password` quedan protegidos con JWT de empresa por el gateway.
@@ -1045,6 +1046,94 @@ Los tres correos corresponden a los eventos publicados por `Tenant` y `User`, co
 
 ---
 
+### C12. Cobros por mes y empresas que piden atención
+
+- **Responsable y tarea:** Pedro (`S4-34`, `US49`).
+- **Servicio y controlador:** `subscription` (`PlatformBillingController` y `PlatformBillingQueries`).
+- **Entrada en gateway:** `platform-billing` (`order: 1`, `Path=/api/v1/platform/billing/**,/api/v1/platform/plans/**,/api/v1/platform/subscriptions/**,/api/v1/platform/payments/**,/api/v1/platform/audit/billing`).
+- **Confirmación de rutas y no colisión:** ambos endpoints quedan cubiertos por `/api/v1/platform/billing/**` sin modificar `gateway/src/main/resources/application.yml`. En `PlatformBillingController`, `/billing/monthly` y `/billing/attention` son rutas literales distintas de `/billing/overview`.
+
+#### 1. Cobros confirmados por mes
+
+- **Ruta y método:** `GET /api/v1/platform/billing/monthly?months=6`.
+- **Roles (`@PreAuthorize`):** `hasAuthority('ROLE_PLATFORM_OWNER')` (solo token de plataforma).
+- **Parámetros de consulta:**
+  - `months` (entero, opcional): cantidad de meses a incluir, por defecto `6`, mínimo `1`, máximo `12`.
+- **Comportamiento:** devuelve una lista ordenada desde el mes más antiguo hasta el mes actual (`YYYY-MM`) calculado en la zona horaria `America/Lima`, considerando únicamente pagos en estado `CONFIRMED` (`PaymentStatus.CONFIRMED`) cuya fecha `created_at` (convertida desde UTC a `America/Lima`) pertenece a cada mes calendario peruano. Todo mes sin pagos confirmados dentro de la ventana se incluye con `confirmedPayments: 0` y `confirmedAmount: 0`.
+- **Respuesta (`200 OK`, lista de `MonthlyCollectionRow`):**
+
+```json
+[
+  {
+    "month": "2026-06",
+    "confirmedPayments": 0,
+    "confirmedAmount": 0
+  },
+  {
+    "month": "2026-07",
+    "confirmedPayments": 2,
+    "confirmedAmount": 240.00
+  }
+]
+```
+
+- **Errores de negocio:**
+
+| Código | Mensaje (`detail`) | Causa |
+|---|---|---|
+| 400 | El número de meses debe estar entre 1 y 12. | `months` menor a `1` o mayor a `12`. |
+| 401 | Se requiere un token de acceso válido. | Falta el token o no es válido (`"Token ausente o inválido."` en el gateway). |
+| 403 | No tiene permisos para realizar esta operación. | Token de empresa intentando acceder a una ruta de plataforma. |
+
+#### 2. Empresas que piden atención comercial
+
+- **Ruta y método:** `GET /api/v1/platform/billing/attention`.
+- **Roles (`@PreAuthorize`):** `hasAuthority('ROLE_PLATFORM_OWNER')` (solo token de plataforma).
+- **Comportamiento:** compara instantes sin cambio de zona y lista:
+  1. Suscripciones en estado `EXPIRED` que siguen dentro del periodo de gracia de 3 días (`SubscriptionLifecycleService.GRACE_PERIOD`, con `expires_at` posterior a `now - GRACE_PERIOD` y hasta `now`), con `reason: "GRACE_PERIOD"` y su `expiresAt`.
+  2. Suscripciones en estado `ACTIVE` o `EXPIRING` que vencen dentro de los próximos 7 días (inclusive, con `expires_at` entre `now` y `now + 7 días`), con `reason: "EXPIRING"` y su `expiresAt`.
+  3. Suscripciones en estado `PENDING_PAYMENT`, con `reason: "PENDING_PAYMENT"` y `expiresAt: null`.
+  Quedan excluidas las suscripciones `SUSPENDED` y las `EXPIRED` cuyo periodo de gracia ya venció. Se ordenan por `expiresAt` ascendente (nulos al final, y por `subscription_id` ascendente como desempate), lo que ubica primero `GRACE_PERIOD`, luego `EXPIRING` y al final `PENDING_PAYMENT`. Resuelve `companyName` mediante `PlatformCompanyDirectory` con respaldo `"Empresa no disponible"` si IAM no devuelve el identificador. No mezcla suspensiones administrativas de IAM (que la web consulta por separado).
+- **Respuesta (`200 OK`, lista de `AttentionRow`):**
+
+```json
+[
+  {
+    "tenantId": "4a1e9c20-3b7d-4e81-9f12-0c5a6d8b7e91",
+    "companyName": "Cargo Sur SAC",
+    "planName": "Plan Base",
+    "reason": "GRACE_PERIOD",
+    "expiresAt": "2026-11-26T12:00:00Z"
+  },
+  {
+    "tenantId": "d011f0a2-2b6f-4d32-9cb4-fa6d7cb81698",
+    "companyName": "Transportes Andes SAC",
+    "planName": "Plan Flota",
+    "reason": "EXPIRING",
+    "expiresAt": "2026-12-01T12:00:00Z"
+  },
+  {
+    "tenantId": "8f2c1b09-7e4a-4d1c-91a2-3b4c5d6e7f80",
+    "companyName": "Carga Sur EIRL",
+    "planName": "Plan Flota",
+    "reason": "PENDING_PAYMENT",
+    "expiresAt": null
+  }
+]
+```
+
+- **Errores de negocio:**
+
+| Código | Mensaje (`detail`) | Causa |
+|---|---|---|
+| 401 | Se requiere un token de acceso válido. | Falta el token o no es válido (`"Token ausente o inválido."` en el gateway). |
+| 403 | No tiene permisos para realizar esta operación. | Token de empresa intentando acceder a una ruta de plataforma. |
+| 503 | No se pudo consultar el directorio de empresas. | `PlatformCompanyDirectory` no pudo consultar el directorio interno en IAM. |
+
+- **Eventos:** ninguno.
+
+---
+
 ## 4. Qué deja listo la tarea de bases (S4-B)
 
 | Contrato / Tarea | Qué deja listo la tarea de bases (S4-B) | Qué implementa el responsable |
@@ -1079,3 +1168,4 @@ Los tres correos corresponden a los eventos publicados por `Tenant` y `User`, co
 13. **Proveedor de correo (`C8`):** `demo` conserva el comportamiento actual (buzón si `rinde.demo.mailbox.enabled=true` o log si está en `false`); `azure` no instancia buzón ni log de enlaces; en perfiles `prod` o `production` se exige `rinde.mail.provider=azure` o el arranque falla con `"En producción el correo debe usar el proveedor azure."`.
 14. **Filtro por tipo de aviso en el centro de notificaciones (`C6`):** `GET /api/v1/notifications` admite el parámetro opcional `type` (uno o varios valores CSV entre `EXPENSE_PENDING_REVIEW`, `MAINTENANCE_DUE`, `INCIDENT_REPORTED` y `SETTLEMENT_READY`), combinable con `unreadOnly` y con rechazo `400` `"El parámetro type contiene un tipo de aviso inválido."`; `/unread-count` no cambia.
 15. **Ubicación del camión en ruta (`C11`):** `POST /api/v1/trips/{id}/locations` recibe un objeto `{ "points": [...] }` (1 a 50 puntos) para conservar el formato RFC 7807 con mapa `errors` por campo en `GlobalExceptionHandler`; deduplica por `(trip_id, recorded_at)` en microsegundos; `GET /api/v1/trips/locations/latest` devuelve `vehicleId` (ya que `trip` no almacena placas ni consulta Fleet en esta lectura) y campos de ubicación `null` para viajes `IN_ROUTE` sin puntos registrados.
+16. **Cobros por mes y empresas que piden atención (`C12`):** `GET /api/v1/platform/billing/monthly` agrupa pagos `CONFIRMED` por mes calendario en `America/Lima` usando `Clock` inyectable y rellena los meses sin pagos con `0`; valida `months` entre `1` y `12` con `BusinessRuleException` para conservar el mensaje exacto `"El número de meses debe estar entre 1 y 12."`. `GET /api/v1/platform/billing/attention` compara instantes sin cambio de zona e incluye suscripciones `EXPIRED` dentro de `SubscriptionLifecycleService.GRACE_PERIOD` (`GRACE_PERIOD`), suscripciones `ACTIVE` y `EXPIRING` que vencen en los próximos 7 días (`EXPIRING`) y suscripciones `PENDING_PAYMENT` (`PENDING_PAYMENT` con `expiresAt: null`), excluyendo `SUSPENDED`, ordenadas por fecha de vencimiento más próxima y enriquecidas con `PlatformCompanyDirectory`, sin mezclar suspensiones administrativas de IAM. `ProblemDetailSecurityHandler` en `services/subscription` responde `403` cuando un token válido de empresa llama a rutas `/api/v1/platform/**`.

@@ -17,18 +17,25 @@ import com.nexus.rinde.subscription.domain.model.aggregates.Subscription;
 import com.nexus.rinde.subscription.infrastructure.persistence.jpa.repositories.PaymentRepository;
 import com.nexus.rinde.subscription.infrastructure.persistence.jpa.repositories.PlanRepository;
 import com.nexus.rinde.subscription.infrastructure.persistence.jpa.repositories.SubscriptionRepository;
+import com.nexus.rinde.subscription.platform.infrastructure.PlatformBillingQueries;
 import com.nexus.rinde.subscription.platform.infrastructure.PlatformCompanyDirectory;
 import com.nexus.rinde.support.CapturedEvents;
 import com.nexus.rinde.support.TenantAccess;
 import com.nexus.rinde.support.TenantAccounts;
 import com.nexus.rinde.support.TestTokens;
+import io.cucumber.datatable.DataTable;
 import io.cucumber.java.es.Cuando;
 import io.cucumber.java.es.Dado;
 import io.cucumber.java.es.Entonces;
 import io.cucumber.java.es.Y;
 import io.jsonwebtoken.Jwts;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -36,10 +43,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/** Pasos del panel del dueño de Rinde: catálogo, pagos y auditoría (US43, US44 y US45). */
+/** Pasos del panel del dueño de Rinde: catálogo, pagos, cobros, atención y auditoría (US43 a US45 y US49). */
 public class PlatformBillingSteps {
 
   private static final String COMPANY_EMAIL = "admin@catalogo.pe";
@@ -52,6 +60,8 @@ public class PlatformBillingSteps {
   private final SubscriptionRepository subscriptionRepository;
   private final PaymentRepository paymentRepository;
   private final PlatformCompanyDirectory companyDirectory;
+  private final Clock clock;
+  private final JdbcTemplate jdbcTemplate;
   private final TenantAccess access;
   private final Map<String, UUID> companies = new HashMap<>();
   private String ownerToken;
@@ -67,6 +77,8 @@ public class PlatformBillingSteps {
       SubscriptionRepository subscriptionRepository,
       PaymentRepository paymentRepository,
       PlatformCompanyDirectory companyDirectory,
+      Clock clock,
+      JdbcTemplate jdbcTemplate,
       TenantAccounts accounts,
       TestTokens tokens) {
     this.context = context;
@@ -77,6 +89,8 @@ public class PlatformBillingSteps {
     this.subscriptionRepository = subscriptionRepository;
     this.paymentRepository = paymentRepository;
     this.companyDirectory = companyDirectory;
+    this.clock = clock;
+    this.jdbcTemplate = jdbcTemplate;
     this.access = new TenantAccess(accounts, tokens);
   }
 
@@ -318,6 +332,192 @@ public class PlatformBillingSteps {
   @Entonces("la respuesta no es exitosa")
   public void theResponseIsRejected() {
     assertThat(context.statusCode()).isBetween(400, 499);
+  }
+
+  @Dado("que la empresa {string} tiene un pago {word} de {string} hace {int} meses")
+  public void aCompanyHasAPaymentMonthsAgo(
+      String company, String statusWord, String amount, int monthsAgo) {
+    insertPaymentInMonth(company, statusWord, amount, monthsAgo);
+  }
+
+  @Dado("que la empresa {string} tiene un pago {word} de {string} en el mes actual")
+  public void aCompanyHasAPaymentInCurrentMonth(String company, String statusWord, String amount) {
+    insertPaymentInMonth(company, statusWord, amount, 0);
+  }
+
+  @Cuando("el dueño consulta los cobros mensuales de los últimos {int} meses")
+  @Cuando("el dueño consulta los cobros mensuales con months={int}")
+  public void theOwnerQueriesMonthlyCollections(int months) throws Exception {
+    context.record(
+        mockMvc.perform(
+            asOwner(get("/api/v1/platform/billing/monthly").param("months", String.valueOf(months)))));
+  }
+
+  @Y("la serie mensual tiene {int} meses del más antiguo al actual")
+  public void theMonthlySeriesHasMonthsInOrder(int count) throws Exception {
+    JsonNode body = context.body();
+    assertThat(body.isArray()).isTrue();
+    assertThat(body).hasSize(count);
+    YearMonth currentMonth =
+        YearMonth.from(clock.instant().atZone(PlatformBillingQueries.BILLING_ZONE));
+    for (int i = 0; i < count; i++) {
+      YearMonth expectedMonth = currentMonth.minusMonths(count - 1L - i);
+      assertThat(body.get(i).get("month").asText()).isEqualTo(expectedMonth.toString());
+    }
+  }
+
+  @Y("el mes de hace {int} meses muestra {long} pagos confirmados por {string}")
+  public void theMonthAgoShowsConfirmedPayments(int monthsAgo, long count, String amount)
+      throws Exception {
+    assertMonthSummary(monthsAgo, count, amount);
+  }
+
+  @Y("el mes actual muestra {long} pagos confirmados por {string}")
+  public void theCurrentMonthShowsConfirmedPayments(long count, String amount) throws Exception {
+    assertMonthSummary(0, count, amount);
+  }
+
+  @Dado(
+      "que la empresa {string} tiene una suscripción activa del plan {string} que vence en {int} días")
+  public void aCompanyHasAnExpiringSubscription(String company, String planName, int days) {
+    insertSubscription(company, planName, "ACTIVE", clock.instant().plus(days, ChronoUnit.DAYS));
+  }
+
+  @Dado(
+      "que la empresa {string} tiene una suscripción por vencer del plan {string} que vence en {int} días")
+  public void aCompanyHasAMarkedExpiringSubscription(String company, String planName, int days) {
+    insertSubscription(company, planName, "EXPIRING", clock.instant().plus(days, ChronoUnit.DAYS));
+  }
+
+  @Dado(
+      "que la empresa {string} tiene una suscripción vencida del plan {string} que venció hace {int} días")
+  public void aCompanyHasAnExpiredSubscription(String company, String planName, int daysAgo) {
+    insertSubscription(
+        company, planName, "EXPIRED", clock.instant().minus(daysAgo, ChronoUnit.DAYS));
+  }
+
+  @Dado(
+      "que la empresa {string} tiene una suscripción suspendida del plan {string} que venció hace {int} días")
+  public void aCompanyHasASuspendedSubscription(String company, String planName, int daysAgo) {
+    insertSubscription(
+        company, planName, "SUSPENDED", clock.instant().minus(daysAgo, ChronoUnit.DAYS));
+  }
+
+  @Cuando("el dueño consulta las empresas que piden atención")
+  public void theOwnerQueriesAttentionList() throws Exception {
+    context.record(mockMvc.perform(asOwner(get("/api/v1/platform/billing/attention"))));
+  }
+
+  @Y("la lista de atención contiene exactamente {int} empresas en este orden:")
+  public void theAttentionListMatches(int expectedCount, DataTable table) throws Exception {
+    JsonNode body = context.body();
+    assertThat(body.isArray()).isTrue();
+    assertThat(body).hasSize(expectedCount);
+    List<Map<String, String>> expectedRows = table.asMaps(String.class, String.class);
+    assertThat(expectedRows).hasSize(expectedCount);
+    for (int i = 0; i < expectedCount; i++) {
+      JsonNode actual = body.get(i);
+      Map<String, String> expected = expectedRows.get(i);
+      String expectedCompany = expected.get("empresa");
+      String expectedReason = expected.get("motivo");
+      assertThat(actual.get("tenantId").asText()).isEqualTo(company(expectedCompany).toString());
+      assertThat(actual.get("companyName").asText()).isEqualTo(expectedCompany);
+      assertThat(actual.get("planName").asText()).isEqualTo(expected.get("plan"));
+      assertThat(actual.get("reason").asText()).isEqualTo(expectedReason);
+      if ("PENDING_PAYMENT".equals(expectedReason)) {
+        assertThat(actual.get("expiresAt").isNull()).isTrue();
+      } else {
+        assertThat(actual.get("expiresAt").isNull()).isFalse();
+      }
+    }
+  }
+
+  @Cuando("el administrador de una empresa intenta consultar los cobros mensuales")
+  public void aCompanyTriesToQueryMonthlyCollections() throws Exception {
+    context.record(
+        mockMvc.perform(
+            get("/api/v1/platform/billing/monthly")
+                .header("Authorization", "Bearer " + companyToken())));
+  }
+
+  @Cuando("el administrador de una empresa intenta consultar las empresas que piden atención")
+  public void aCompanyTriesToQueryAttentionList() throws Exception {
+    context.record(
+        mockMvc.perform(
+            get("/api/v1/platform/billing/attention")
+                .header("Authorization", "Bearer " + companyToken())));
+  }
+
+  private void assertMonthSummary(int monthsAgo, long expectedCount, String expectedAmount)
+      throws Exception {
+    String targetMonth =
+        YearMonth.from(clock.instant().atZone(PlatformBillingQueries.BILLING_ZONE))
+            .minusMonths(monthsAgo)
+            .toString();
+    JsonNode match =
+        StreamSupport.stream(context.body().spliterator(), false)
+            .filter(node -> targetMonth.equals(node.get("month").asText()))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("No se encontró el mes " + targetMonth));
+    assertThat(match.get("confirmedPayments").asLong()).isEqualTo(expectedCount);
+    assertThat(match.get("confirmedAmount").decimalValue()).isEqualByComparingTo(expectedAmount);
+  }
+
+  private void insertPaymentInMonth(
+      String company, String statusWord, String amount, int monthsAgo) {
+    UUID tenantId = company(company);
+    Plan plan = planNamed("Plan Mensual", amount);
+    Subscription subscription =
+        subscriptionRepository.saveAndFlush(Subscription.pendingPayment(tenantId, plan.getPlanId()));
+    String dbStatus =
+        switch (statusWord.toLowerCase()) {
+          case "confirmado" -> "CONFIRMED";
+          case "pendiente" -> "PENDING";
+          case "rechazado" -> "REJECTED";
+          default -> throw new IllegalArgumentException("Estado de pago no soportado: " + statusWord);
+        };
+    LocalDateTime createdAt =
+        LocalDateTime.ofInstant(
+            YearMonth.from(clock.instant().atZone(PlatformBillingQueries.BILLING_ZONE))
+                .minusMonths(monthsAgo)
+                .atDay(1)
+                .atTime(12, 0)
+                .atZone(PlatformBillingQueries.BILLING_ZONE)
+                .toInstant(),
+            ZoneOffset.UTC);
+    String eventId = "PENDING".equals(dbStatus) ? null : "evt-" + UUID.randomUUID();
+    String failureReason = "REJECTED".equals(dbStatus) ? "Saldo insuficiente" : null;
+    jdbcTemplate.update(
+        "insert into subscription.payments"
+            + " (payment_id, tenant_id, subscription_id, provider_event_id, provider_reference,"
+            + " amount, status, failure_reason, created_at)"
+            + " values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        UUID.randomUUID(),
+        tenantId,
+        subscription.getSubscriptionId(),
+        eventId,
+        "ref-" + UUID.randomUUID(),
+        new BigDecimal(amount),
+        dbStatus,
+        failureReason,
+        createdAt);
+  }
+
+  private void insertSubscription(
+      String company, String planName, String status, Instant expiresAt) {
+    UUID tenantId = company(company);
+    Plan plan = planNamed(planName, "120.00");
+    Instant startsAt = expiresAt.minus(30, ChronoUnit.DAYS);
+    jdbcTemplate.update(
+        "insert into subscription.subscriptions"
+            + " (subscription_id, tenant_id, plan_id, status, starts_at, expires_at)"
+            + " values (?, ?, ?, ?, ?, ?)",
+        UUID.randomUUID(),
+        tenantId,
+        plan.getPlanId(),
+        status,
+        LocalDateTime.ofInstant(startsAt, ZoneOffset.UTC),
+        LocalDateTime.ofInstant(expiresAt, ZoneOffset.UTC));
   }
 
   private void changeAvailability(String name, boolean active, String reason) throws Exception {

@@ -5,12 +5,19 @@ import com.nexus.rinde.shared.interfaces.rest.PageResource;
 import com.nexus.rinde.subscription.platform.application.PlatformPlanService;
 import com.nexus.rinde.subscription.platform.infrastructure.PlatformBillingQueries;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
@@ -20,7 +27,11 @@ import org.springframework.web.bind.annotation.*;
 @Validated
 @RequestMapping("/api/v1/platform")
 @PreAuthorize("hasAuthority('ROLE_PLATFORM_OWNER')")
-@Tag(name = "Platform billing", description = "Catálogo, suscripciones, pagos y auditoría para el dueño de Rinde (US43 a US45)")
+@Tag(
+    name = "Platform billing",
+    description =
+        "Catálogo, suscripciones, pagos, cobros mensuales, atención y auditoría para el dueño de"
+            + " Rinde (US43 a US45 y US49)")
 public class PlatformBillingController {
   private final PlatformPlanService plans;
   private final PlatformBillingQueries queries;
@@ -34,6 +45,81 @@ public class PlatformBillingController {
   @GetMapping("/billing/overview")
   public PlatformBillingQueries.Overview overview() {
     return queries.overview();
+  }
+
+  @Operation(
+      summary = "Cobros confirmados por mes (US49)",
+      description =
+          "Devuelve una fila por mes desde el más antiguo hasta el mes actual en hora de Lima"
+              + " (America/Lima). Los meses sin pagos confirmados aparecen en cero.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Serie mensual de cobros confirmados"),
+    @ApiResponse(
+        responseCode = "400",
+        description = "El número de meses está fuera del rango permitido (1 a 12)",
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
+        responseCode = "401",
+        description = "Falta el token de plataforma o no es válido",
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "El token no pertenece al dueño de la plataforma",
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class)))
+  })
+  @GetMapping("/billing/monthly")
+  public List<PlatformBillingQueries.MonthlyCollectionRow> monthly(
+      @Parameter(
+              description = "Cantidad de meses a consultar (entre 1 y 12)",
+              example = "6",
+              schema = @Schema(defaultValue = "6", minimum = "1", maximum = "12"))
+          @RequestParam(defaultValue = "6")
+          int months) {
+    return queries.monthly(months);
+  }
+
+  @Operation(
+      summary = "Empresas que piden atención comercial (US49)",
+      description =
+          "Lista las suscripciones vencidas en periodo de gracia, las que vencen en los próximos"
+              + " 7 días y las que esperan su primer pago, ordenadas por la fecha de vencimiento"
+              + " más próxima.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Suscripciones que requieren atención"),
+    @ApiResponse(
+        responseCode = "401",
+        description = "Falta el token de plataforma o no es válido",
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "El token no pertenece al dueño de la plataforma",
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
+        responseCode = "503",
+        description = "No se pudo consultar el directorio de empresas en IAM",
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class)))
+  })
+  @GetMapping("/billing/attention")
+  public List<PlatformBillingQueries.AttentionRow> attention() {
+    return queries.attention();
   }
 
   @Operation(summary = "Listar los planes del catálogo (US43)")

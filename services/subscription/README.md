@@ -24,7 +24,7 @@ Puerto 8087. Swagger: http://localhost:8087/swagger-ui.html. Flyway crea el esqu
 | `/api/v1/subscriptions/{id}/checkout` | POST | ADMINISTRATOR |
 | `/api/v1/subscriptions/{subscriptionId}/payments/{paymentId}/simulation` | POST | ADMINISTRATOR |
 | `/api/v1/billing/webhooks/payment` | POST | Sin JWT; firma `X-RINDE-Signature` |
-| `/api/v1/platform/billing/overview`, `/plans`, `/plans/{id}/availability`, `/subscriptions`, `/payments`, `/audit/billing` | GET, POST, PATCH | PLATFORM_OWNER |
+| `/api/v1/platform/billing/overview`, `/billing/monthly`, `/billing/attention`, `/plans`, `/plans/{id}/availability`, `/subscriptions`, `/payments`, `/audit/billing` | GET, POST, PATCH | PLATFORM_OWNER |
 
 Los contratos están en `docs/sprint3/CONTRATOS_SPRINT3.md`, sección 4.4.2, y no cambian respecto de core.
 
@@ -39,7 +39,7 @@ Los contratos están en `docs/sprint3/CONTRATOS_SPRINT3.md`, sección 4.4.2, y n
 
 ## Pruebas
 
-`.feature` trasladados de core sin cambios: US38, US39, US40, US43, US44 y US45, con `SubscriptionSteps`, `PlatformBillingSteps` y `SubscriptionApi`. Fleet e IAM se simulan con WireMock. Las pruebas de integración y Cucumber usan la base `rinde_subscription_test` y un RabbitMQ local.
+`.feature` trasladados de core sin cambios: US38, US39, US40, US43, US44 y US45, además de US49 para cobros por mes y empresas que piden atención, con `SubscriptionSteps`, `PlatformBillingSteps` y `SubscriptionApi`. Fleet e IAM se simulan con WireMock. Las pruebas de integración y Cucumber usan la base `rinde_subscription_test` y un RabbitMQ local.
 
 ## Estado
 
