@@ -28,6 +28,7 @@ Característica: US21 Registrar un gasto con su evidencia desde el móvil
     Cuando el conductor registra un gasto de tipo "TOLL" por el monto "25.00" en fecha "HOY+5" sin evidencia y clave "KEY-EXP-002" en el viaje "viaje"
     Entonces la respuesta tiene código 201
     Y la respuesta incluye el campo "status" con el valor "PENDING_SUPPORT"
+    Y se publica el evento "ExpenseRegistered" para "luis@andes.pe"
 
   Escenario: Subir el comprobante a un gasto ya registrado
     Cuando el conductor registra un gasto de tipo "TOLL" por el monto "25.00" en fecha "HOY+5" sin evidencia y clave "KEY-EXP-SUBIR" en el viaje "viaje"
@@ -174,3 +175,34 @@ Característica: US21 Registrar un gasto con su evidencia desde el móvil
     Cuando el usuario "ops@andes.pe" intenta registrar un gasto de tipo "FUEL" por el monto "45.00" con clave "KEY-EXP-OPS" en el viaje "viaje"
     Entonces la respuesta tiene código 403
     Y el mensaje de error es "No tiene permisos para realizar esta operación."
+
+  Escenario: Rechazar gasto en un viaje cuya liquidación ya fue cerrada
+    Dado que el conductor "luis@andes.pe" finaliza el viaje "viaje"
+    Y que la liquidación del viaje "viaje" de la empresa con RUC "20123456789" fue cerrada
+    Cuando el conductor registra un gasto de tipo "FUEL" por el monto "80.00" en fecha "HOY+5" sin evidencia y clave "KEY-EXP-LIQUIDADO" en el viaje "viaje"
+    Entonces la respuesta tiene código 409
+    Y el mensaje de error es "El viaje ya fue liquidado."
+    Y no se publica el evento "ExpenseRegistered"
+
+  Escenario: Rechazar adjuntar comprobante cuando el gasto quedó bloqueado por liquidación cerrada
+    Dado que el conductor registró un gasto "peaje-abierto" de tipo "TOLL" por el monto "20.00" con clave "KEY-EXP-BLOQ" en el viaje "viaje"
+    Y que el conductor "luis@andes.pe" finaliza el viaje "viaje"
+    Y que la liquidación del viaje "viaje" de la empresa con RUC "20123456789" fue cerrada
+    Cuando el conductor sube el comprobante "peaje.jpg" al gasto "peaje-abierto"
+    Entonces la respuesta tiene código 409
+    Y el mensaje de error es "El gasto se encuentra bloqueado por liquidación cerrada."
+
+  Escenario: Rechazar un comprobante con archivo vacío
+    Cuando el conductor registra un gasto de tipo "FOOD" por el monto "22.00" en fecha "HOY+5" sin evidencia y clave "KEY-EXP-VACIO" en el viaje "viaje"
+    Y el conductor sube el comprobante "vacio.jpg" de 0 bytes al último gasto registrado
+    Entonces la respuesta tiene código 400
+    Y el mensaje de error es "El archivo del comprobante está vacío."
+
+  Escenario: El responsable de operaciones de la empresa lee el comprobante del gasto
+    Dado que el administrador invitó a "Óscar Pérez" con el correo "ops@andes.pe" y el rol "OPERATIONS_MANAGER"
+    Y que "ops@andes.pe" definió la contraseña "Clave-De-Ops-2026" con su enlace de invitación
+    Cuando el conductor registra un gasto de tipo "FUEL" por el monto "110.00" en fecha "HOY+5" con evidencia "factura-ops.jpg" y clave "KEY-EXP-OPS-LEE" en el viaje "viaje"
+    Y el usuario "ops@andes.pe" abre el comprobante del último gasto registrado
+    Entonces la respuesta tiene código 200
+    Y la respuesta tiene el tipo de contenido "image/jpeg"
+    Y el contenido recibido coincide con el archivo "factura-ops.jpg"
