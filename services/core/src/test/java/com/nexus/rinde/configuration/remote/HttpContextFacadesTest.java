@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.nexus.rinde.expense.infrastructure.remote.HttpExpenseContextFacade;
 import com.nexus.rinde.fleet.infrastructure.remote.HttpFleetContextFacade;
 import com.nexus.rinde.incident.infrastructure.remote.HttpIncidentContextFacade;
+import com.nexus.rinde.settlement.infrastructure.remote.HttpSettlementContextFacade;
 import com.nexus.rinde.trip.infrastructure.remote.HttpTripContextFacade;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -83,6 +84,34 @@ class HttpContextFacadesTest {
     assertThat(facade.findVehiclesByTenantId(tenantId))
         .singleElement()
         .satisfies(vehicle -> assertThat(vehicle.plateNumber()).isEqualTo("ABC-123"));
+    server.verify();
+  }
+
+  @Test
+  void readsASettlementSummaryAndTreatsAMissingTripAsAbsentAndReportsUnavailable() {
+    var builder = RestClient.builder().baseUrl("http://settlement.test");
+    var server = MockRestServiceServer.bindTo(builder).build();
+    var facade = new HttpSettlementContextFacade(builder.build());
+    UUID tripId = UUID.randomUUID();
+    String base = "http://settlement.test/api/internal/v1/settlements/tenants/" + tenantId;
+    server
+        .expect(requestTo(base + "/trips/" + tripId))
+        .andRespond(
+            withSuccess(
+                "{\"status\":\"OPEN\",\"advanceAmount\":500.00,\"advanceBalance\":500.00}",
+                MediaType.APPLICATION_JSON));
+    server.expect(requestTo(base + "/trips/" + tripId)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+    server
+        .expect(requestTo(base + "/open/count"))
+        .andRespond(withSuccess("{\"count\":3}", MediaType.APPLICATION_JSON));
+    server.expect(requestTo(base + "/open/count")).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+    assertThat(facade.findByTripIdAndTenantId(tripId, tenantId))
+        .hasValueSatisfying(s -> assertThat(s.status()).isEqualTo("OPEN"));
+    assertThat(facade.findByTripIdAndTenantId(tripId, tenantId)).isEmpty();
+    assertThat(facade.countOpenByTenantId(tenantId)).isEqualTo(3L);
+    assertThatThrownBy(() -> facade.countOpenByTenantId(tenantId))
+        .isInstanceOf(RemoteServiceUnavailableException.class);
     server.verify();
   }
 

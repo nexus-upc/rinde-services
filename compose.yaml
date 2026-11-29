@@ -219,7 +219,6 @@ services:
     volumes:
       - postgres-incident-data:/var/lib/postgresql/data
   incident:
-
     image: rinde/incident:${INCIDENT_VERSION:-0.1.0}
     build:
       context: .

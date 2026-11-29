@@ -83,8 +83,13 @@ public class DashboardQueryServiceImpl implements DashboardQueryService {
             .findFirst()
             .orElse("PEN");
 
-    SettlementSummary settlement =
-        settlementFacade.findByTripIdAndTenantId(query.tripId(), query.tenantId()).orElse(null);
+    SettlementSummary settlement;
+    try {
+      settlement =
+          settlementFacade.findByTripIdAndTenantId(query.tripId(), query.tenantId()).orElse(null);
+    } catch (RemoteServiceUnavailableException ex) {
+      settlement = null;
+    }
 
     return new TripSummaryResource(
         trip.id(),
@@ -200,7 +205,13 @@ public class DashboardQueryServiceImpl implements DashboardQueryService {
                     TreeMap::new,
                     Collectors.reducing(BigDecimal.ZERO, ExpenseSummary::amount, BigDecimal::add)));
 
-    int pendingSettlements = (int) settlementFacade.countOpenByTenantId(tenantId);
+    int pendingSettlements = 0;
+    boolean settlementUnavailable = false;
+    try {
+      pendingSettlements = (int) settlementFacade.countOpenByTenantId(tenantId);
+    } catch (RemoteServiceUnavailableException ex) {
+      settlementUnavailable = true;
+    }
     OperationalMetricsResource.Incidents incidents = countOpenIncidents(tenantId);
 
     return new OperationalMetricsResource(
@@ -218,7 +229,7 @@ public class DashboardQueryServiceImpl implements DashboardQueryService {
         approvedTotals,
         pendingSettlements,
         incidents,
-        "UNAVAILABLE".equals(incidents.source()));
+        settlementUnavailable || "UNAVAILABLE".equals(incidents.source()));
   }
 
   /**

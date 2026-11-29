@@ -35,7 +35,7 @@ public class InternalSettlementController {
   public SettlementSummary byTrip(@PathVariable UUID tenantId, @PathVariable UUID tripId) {
     return settlementFacade
         .findByTripIdAndTenantId(tripId, tenantId)
-        .orElseThrow(() -> new ResourceNotFoundException("No existe liquidación para el viaje."));
+        .orElseThrow(() -> new ResourceNotFoundException("No existe liquidación para este viaje."));
   }
 
   @GetMapping("/trips/{tripId}/latest-advance-delivery-method")
