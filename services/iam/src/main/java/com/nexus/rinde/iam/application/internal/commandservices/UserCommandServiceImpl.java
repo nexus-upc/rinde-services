@@ -7,6 +7,9 @@ import com.nexus.rinde.iam.domain.model.commands.InviteUserCommand;
 import com.nexus.rinde.iam.domain.model.commands.UpdateCurrentUserProfileCommand;
 import com.nexus.rinde.iam.domain.model.commands.UpdateUserCommand;
 import com.nexus.rinde.iam.domain.model.valueobjects.Email;
+import com.nexus.rinde.iam.domain.model.valueobjects.PasswordHash;
+import com.nexus.rinde.iam.domain.model.valueobjects.TenantId;
+import com.nexus.rinde.iam.domain.model.valueobjects.UserId;
 import com.nexus.rinde.iam.domain.services.UserCommandService;
 import com.nexus.rinde.iam.infrastructure.persistence.jpa.repositories.UserRepository;
 import com.nexus.rinde.shared.domain.exceptions.BusinessRuleException;
@@ -14,14 +17,13 @@ import com.nexus.rinde.shared.domain.exceptions.ConflictException;
 import com.nexus.rinde.shared.domain.exceptions.ResourceNotFoundException;
 import java.time.Clock;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Invita, cambia el rol y deshabilita usuarios de la empresa del administrador. TODO: el diseño no
- * dice si el último administrador puede deshabilitarse o cambiar de rol.
+ * Invita, cambia el rol y deshabilita usuarios de la empresa del administrador, y gestiona el
+ * perfil y la contraseña del usuario autenticado.
  */
 @Service
 public class UserCommandServiceImpl implements UserCommandService {
@@ -29,12 +31,17 @@ public class UserCommandServiceImpl implements UserCommandService {
   private static final String EMAIL_TAKEN = "Ya existe un usuario registrado con ese correo.";
 
   private final UserRepository userRepository;
+  private final PasswordEncoder passwordEncoder;
   private final TokenValidityProperties tokenValidity;
   private final Clock clock;
 
   public UserCommandServiceImpl(
-      UserRepository userRepository, TokenValidityProperties tokenValidity, Clock clock) {
+      UserRepository userRepository,
+      PasswordEncoder passwordEncoder,
+      TokenValidityProperties tokenValidity,
+      Clock clock) {
     this.userRepository = userRepository;
+    this.passwordEncoder = passwordEncoder;
     this.tokenValidity = tokenValidity;
     this.clock = clock;
   }
@@ -78,14 +85,41 @@ public class UserCommandServiceImpl implements UserCommandService {
   }
 
   @Override
+  @Transactional
   public User handle(UpdateCurrentUserProfileCommand command) {
-    throw new ResponseStatusException(
-        HttpStatus.NOT_IMPLEMENTED, "Funcionalidad pendiente de implementar en S4-28.");
+    User user = findCurrentUser(command.tenantId(), command.userId());
+    user.updateProfile(command.fullName());
+    return userRepository.save(user);
   }
 
   @Override
+  @Transactional
   public void handle(ChangeCurrentUserPasswordCommand command) {
-    throw new ResponseStatusException(
-        HttpStatus.NOT_IMPLEMENTED, "Funcionalidad pendiente de implementar en S4-28.");
+    User user = findCurrentUser(command.tenantId(), command.userId());
+    if (command.currentPassword() == null || command.currentPassword().isBlank()) {
+      throw new BusinessRuleException("La contraseña actual es obligatoria.");
+    }
+    if (command.newPassword() == null
+        || command.newPassword().isBlank()
+        || command.newPassword().length() < 8
+        || command.newPassword().length() > 72) {
+      throw new BusinessRuleException("La contraseña debe tener entre 8 y 72 caracteres.");
+    }
+    if (user.getPasswordHash() == null
+        || !passwordEncoder.matches(command.currentPassword(), user.getPasswordHash().value())) {
+      throw new BusinessRuleException("La contraseña actual no es correcta.");
+    }
+    if (passwordEncoder.matches(command.newPassword(), user.getPasswordHash().value())) {
+      throw new BusinessRuleException("La nueva contraseña debe ser distinta de la actual.");
+    }
+    user.changePassword(new PasswordHash(passwordEncoder.encode(command.newPassword())));
+    userRepository.save(user);
+  }
+
+  private User findCurrentUser(TenantId tenantId, UserId userId) {
+    return userRepository
+        .findById(userId.value())
+        .filter(found -> found.belongsTo(tenantId))
+        .orElseThrow(() -> new ResourceNotFoundException("El usuario ya no existe."));
   }
 }

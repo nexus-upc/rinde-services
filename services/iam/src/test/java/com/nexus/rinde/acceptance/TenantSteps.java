@@ -82,6 +82,27 @@ public class TenantSteps {
             UUID.randomUUID(), Instant.now(), UUID.fromString(context.tenantIdOf(ruc))));
   }
 
+  @Cuando(
+      "el administrador actualiza el perfil de su empresa con razón social {string}, teléfono {string} y dirección {string}")
+  public void theAdministratorUpdatesCompanyProfile(
+      String tradeName, String phone, String address) throws Exception {
+    context.record(
+        api.updateCurrentTenant(
+            context.currentAdministratorToken(),
+            java.util.Map.of("tradeName", tradeName, "phone", phone, "address", address)));
+  }
+
+  @Cuando("{string} consulta el perfil de la empresa actual")
+  public void userConsultsCurrentCompanyProfile(String email) throws Exception {
+    context.record(api.currentTenant(context.accessTokenOf(email)));
+  }
+
+  @Cuando("{string} intenta actualizar la razón social de la empresa a {string}")
+  public void userTriesToUpdateCompanyTradeName(String email, String tradeName) throws Exception {
+    context.record(
+        api.updateCurrentTenant(context.accessTokenOf(email), java.util.Map.of("tradeName", tradeName)));
+  }
+
   private void registerTenant(String tradeName, String ruc, String administratorEmail)
       throws Exception {
     context.record(

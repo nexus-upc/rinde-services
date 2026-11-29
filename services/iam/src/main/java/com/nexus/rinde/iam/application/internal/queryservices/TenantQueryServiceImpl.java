@@ -5,13 +5,12 @@ import com.nexus.rinde.iam.domain.model.queries.GetCurrentTenantProfileQuery;
 import com.nexus.rinde.iam.domain.model.queries.GetTenantByIdQuery;
 import com.nexus.rinde.iam.domain.services.TenantQueryService;
 import com.nexus.rinde.iam.infrastructure.persistence.jpa.repositories.TenantRepository;
+import com.nexus.rinde.shared.domain.exceptions.ResourceNotFoundException;
 import java.util.Optional;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
-/** Consulta empresas por id. */
+/** Consulta empresas por id y el perfil de la empresa autenticada. */
 @Service
 public class TenantQueryServiceImpl implements TenantQueryService {
 
@@ -28,8 +27,10 @@ public class TenantQueryServiceImpl implements TenantQueryService {
   }
 
   @Override
+  @Transactional(readOnly = true)
   public Tenant handle(GetCurrentTenantProfileQuery query) {
-    throw new ResponseStatusException(
-        HttpStatus.NOT_IMPLEMENTED, "Funcionalidad pendiente de implementar en S4-28.");
+    return tenantRepository
+        .findById(query.tenantId().value())
+        .orElseThrow(() -> new ResourceNotFoundException("La empresa ya no existe."));
   }
 }

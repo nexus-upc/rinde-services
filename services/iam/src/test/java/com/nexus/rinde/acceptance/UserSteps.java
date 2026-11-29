@@ -154,6 +154,18 @@ public class UserSteps {
     assertThat(emailsInTheList()).doesNotContain(email);
   }
 
+  @Cuando("el usuario {string} actualiza su nombre completo a {string}")
+  public void userUpdatesOwnFullName(String email, String fullName) throws Exception {
+    context.record(api.updateCurrentUser(context.accessTokenOf(email), fullName));
+  }
+
+  @Cuando("el usuario {string} cambia su contraseña actual {string} por {string}")
+  public void userChangesOwnPassword(String email, String currentPassword, String newPassword)
+      throws Exception {
+    context.record(
+        api.changeCurrentUserPassword(context.accessTokenOf(email), currentPassword, newPassword));
+  }
+
   private java.util.List<String> emailsInTheList() throws Exception {
     return StreamSupport.stream(context.body().spliterator(), false)
         .map(user -> user.get("email").asText())

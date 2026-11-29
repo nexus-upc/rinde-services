@@ -123,4 +123,36 @@ class TenantTest {
 
     assertThat(tenant.getTenantId()).isEqualTo(new TenantId(tenant.getId()));
   }
+
+  @Test
+  void updateProfileChangesEditableFieldsWithoutModifyingRuc() {
+    Tenant tenant = newTenant();
+
+    tenant.updateProfile(
+        "  Transportes Andes del Perú SAC  ", "  +51 999 888 777  ", "  Av. Argentina 2450  ");
+
+    assertThat(tenant.getTradeName()).isEqualTo("Transportes Andes del Perú SAC");
+    assertThat(tenant.getPhone()).isEqualTo("+51 999 888 777");
+    assertThat(tenant.getAddress()).isEqualTo("Av. Argentina 2450");
+    assertThat(tenant.getRuc()).isEqualTo(new Ruc("20123456789"));
+
+    tenant.updateProfile(null, "   ", null);
+    assertThat(tenant.getTradeName()).isEqualTo("Transportes Andes del Perú SAC");
+    assertThat(tenant.getPhone()).isNull();
+    assertThat(tenant.getAddress()).isEqualTo("Av. Argentina 2450");
+  }
+
+  @Test
+  void updateProfileRejectsBlankTradeNameAndOverlongValues() {
+    Tenant tenant = newTenant();
+
+    assertThatThrownBy(() -> tenant.updateProfile("   ", null, null))
+        .isInstanceOf(BusinessRuleException.class);
+    assertThatThrownBy(() -> tenant.updateProfile("x".repeat(121), null, null))
+        .isInstanceOf(BusinessRuleException.class);
+    assertThatThrownBy(() -> tenant.updateProfile(null, "1".repeat(31), null))
+        .isInstanceOf(BusinessRuleException.class);
+    assertThatThrownBy(() -> tenant.updateProfile(null, null, "a".repeat(201)))
+        .isInstanceOf(BusinessRuleException.class);
+  }
 }
