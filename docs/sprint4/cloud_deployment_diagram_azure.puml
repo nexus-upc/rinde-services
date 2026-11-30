@@ -1,0 +1,162 @@
+@startuml cloud_deployment_diagram_azure
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam roundCorner 8
+skinparam shadowing false
+skinparam nodesep 35
+skinparam ranksep 55
+!option handwritten false
+
+skinparam node {
+  BackgroundColor #F8F9FA
+  BorderColor #6C757D
+  FontColor #212529
+}
+
+skinparam component {
+  BackgroundColor #E9ECEF
+  BorderColor #495057
+  FontColor #212529
+}
+
+skinparam database {
+  BackgroundColor #E8F4F8
+  BorderColor #0078D4
+  FontColor #212529
+}
+
+skinparam queue {
+  BackgroundColor #FFF3CD
+  BorderColor #FFC107
+  FontColor #856404
+}
+
+skinparam rectangle {
+  BorderColor #0078D4
+}
+
+title Diagrama de Despliegue en Microsoft Azure - RINDE by NEXUS (Sprint 4)
+footer Cuenta Azure for Students (alertas en USD 50 y USD 80) — Encendido bajo demanda para pruebas y exposición
+
+actor "Administrador / Operador\n(Navegador Web)" as AdminClient #D1ECF1
+actor "Visitante Web\n(Landing Pública)" as PublicVisitor #E2E3E5
+actor "Conductor en Ruta\n(App Android - HTTPS)" as DriverMobile #D4EDDA
+
+cloud "Servicio Externo" {
+  [Firebase Cloud Messaging (FCM)\n(Avisos push hacia Android)] as FCM #FFE5D0
+}
+
+rectangle "Microsoft Azure — Grupo de Recursos RINDE (Azure for Students)" {
+
+  package "Distribución Frontend (Azure Static Web Apps — HTTPS)" as SWA {
+    [Static Web App: Web\n(Angular SPA - apps/web)] as SwaWeb #CCE5FF
+    [Static Web App: Landing\n(apps/landing-page)] as SwaLanding #CCE5FF
+  }
+
+  node "Azure Container Apps Environment (Red Interna Privada)" as ACAEnv {
+
+    package "Ingress Externo (HTTPS 443 -> 8000)" {
+      [Container App: gateway\n(Spring Cloud Gateway - 8000)\nÚnico endpoint backend público] as SvcGateway #C3E6CB
+    }
+
+    package "Microservicios Backend (Solo Ingress Interno)" as MicroservicesPkg {
+      [Container App: iam\n(8081 — Auth, Tenants)] as SvcIam #E2E3E5
+      [Container App: core\n(8080 — Dashboard, Push, Liquidación*)] as SvcCore #E2E3E5
+      [Container App: trip\n(8082 — Viajes)] as SvcTrip #E2E3E5
+      [Container App: fleet\n(8083 — Flota, Historial)] as SvcFleet #E2E3E5
+      [Container App: expense\n(8084 — Gastos)] as SvcExpense #E2E3E5
+      [Container App: incident\n(8085 — Incidencias)] as SvcIncident #E2E3E5
+      [Container App: subscription\n(8087 — Planes)] as SvcSubscription #E2E3E5
+    }
+
+    queue "Contenedor Interno: rabbitmq\n(AMQP 0-9-1: 5672 — Exchange rinde.events)" as RabbitMQ {
+      [trip.started / trip.finished]
+      [fleet.maintenance-due]
+    }
+  }
+
+  package "Soporte, Imágenes y Observabilidad" as SupportPkg {
+    [Azure Container Registry (ACR)\n(Imágenes Temurin 21)] as ACR #E2E3E5
+    [Azure Communication Services\n(Correo transaccional - Email)] as ACS #D1ECF1
+    [Azure Log Analytics Workspace\n(Logs, métricas y x-correlation-id)] as LogAnalytics #E2E3E5
+  }
+
+  package "Persistencia Administrada y Evidencias Privadas" as DataPkg {
+    database "Azure Database for PostgreSQL\nFlexible Server (Standard_B1ms, SSL)" as PgSQL {
+      [rinde_iam]
+      [rinde (core)]
+      [rinde_trip]
+      [rinde_fleet]
+      [rinde_expense]
+      [rinde_incident]
+      [rinde_subscription]
+    }
+
+    node "Azure Blob Storage (Privado — Sin acceso público)" as BlobStorage #FFF3CD {
+      [Contenedor: comprobantes\n(expense)] as BlobExpenses
+      [Contenedor: fotos incidencias\n(incident)] as BlobIncidents
+    }
+  }
+}
+
+' Tráfico de clientes hacia borde HTTPS
+PublicVisitor --> SwaLanding : HTTPS
+AdminClient --> SwaWeb : HTTPS
+SwaWeb --> SvcGateway : HTTPS /api/v1/**
+DriverMobile --> SvcGateway : HTTPS /api/v1/**\n(network_security_config)
+
+' Enrutamiento interno desde Gateway
+SvcGateway --> SvcIam : /auth/**, /users/**
+SvcGateway --> SvcCore : /dashboard/**, /settlements/**
+SvcGateway --> SvcTrip : /trips/**
+SvcGateway --> SvcFleet : /vehicles/**, /drivers/**
+SvcGateway --> SvcExpense : /expenses/**
+SvcGateway --> SvcIncident : /incidents/**
+SvcGateway --> SvcSubscription : /subscriptions/**
+
+' Consultas HTTP síncronas internas para historial unificado (S4-13)
+SvcFleet ..> SvcTrip : HTTP interno (8082)
+SvcFleet ..> SvcIncident : HTTP interno (8085)
+
+' Persistencia aislada Database-per-Service (JDBC SSL 5432)
+SvcIam --> [rinde_iam] : SSL
+SvcCore --> [rinde (core)] : SSL
+SvcTrip --> [rinde_trip] : SSL
+SvcFleet --> [rinde_fleet] : SSL
+SvcExpense --> [rinde_expense] : SSL
+SvcIncident --> [rinde_incident] : SSL
+SvcSubscription --> [rinde_subscription] : SSL
+
+' Mensajería AMQP interna
+SvcTrip ..> RabbitMQ : Publica eventos
+RabbitMQ ..> SvcFleet : Consume (idempotente)
+RabbitMQ ..> SvcCore : Avisos y alertas
+
+' Almacenamiento privado de evidencias vía backend autenticado
+SvcExpense --> BlobExpenses : Azure Blob SDK\n(JWT + tenantId + rol)
+SvcIncident --> BlobIncidents : Azure Blob SDK\n(JWT + tenantId + rol)
+
+' Servicios transversales y push FCM
+SvcIam --> ACS : Correo\n(RINDE_MAIL_PROVIDER=azure)
+SvcCore --> FCM : Push\n(RINDE_PUSH_PROVIDER=fcm)
+FCM ..> DriverMobile : Notificación push
+ACR ..> ACAEnv : Pull de imágenes
+ACAEnv ..> LogAnalytics : Logs stdout / x-correlation-id
+
+note bottom of PgSQL
+  <b>Database per Service:</b>
+  Bases lógicas aisladas en un servidor
+  Flexible B1MS con SSL obligatorio.
+  *Al integrarse S4-02, settlement pasa a
+  Container App (8086) y rinde_settlement.
+end note
+
+note bottom of BlobStorage
+  <b>Cero exposición pública:</b>
+  Toda lectura/escritura pasa por expense
+  o incident validando JWT, tenantId y rol.
+end note
+
+@enduml
