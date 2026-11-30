@@ -1,140 +1,132 @@
 package com.nexus.rinde.settlement.interfaces.rest;
 
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nexus.rinde.settlement.infrastructure.messaging.SettlementTripMessaging;
 import com.nexus.rinde.support.AbstractIntegrationTest;
+import com.nexus.rinde.support.ContextDoubles.Account;
 import com.nexus.rinde.support.SettlementApi;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Un conductor solo puede consultar liquidaciones y adelantos del viaje que le fue asignado; las
- * consultas de viajes ajenos devuelven 404.
+ * Comprueba que el conductor solo consulta liquidación y adelantos de viajes asignados a su ficha
+ * en Fleet, incluso cuando driverId de Fleet difiere de userId de IAM.
  */
 class SettlementDriverAccessIntegrationTest extends AbstractIntegrationTest {
 
   @Autowired private SettlementTripMessaging messaging;
-  @Autowired private JdbcTemplate jdbc;
-
-  // ── Por identificador de liquidación (US25) ──────────────────────────────────
 
   @Test
-  void driverCanQueryOwnSettlementById() throws Exception {
-    UUID tenantId = UUID.randomUUID();
+  @DisplayName("El conductor ve solo su viaje resolviendo driverId en Fleet; otro conductor recibe 404")
+  void driverQueriesOwnTripViaFleetIdWhileOtherDriverGets404() throws Exception {
+    UUID tenantId = UUID.fromString(api.registerAndVerifyTenant("ana@andes.pe"));
+    String adminToken = api.accessTokenFor("ana@andes.pe");
+
+    UUID opsUserId = UUID.randomUUID();
+    contextDoubles.addAccount(new Account(opsUserId, tenantId, "OPERATIONS_MANAGER", "ops@andes.pe"));
+    String opsToken = tokens.issue(opsUserId, tenantId, "OPERATIONS_MANAGER", "ops@andes.pe");
+
+    UUID driverUserId = UUID.randomUUID();
+    UUID fleetDriverId = UUID.randomUUID();
+    contextDoubles.addAccount(new Account(driverUserId, tenantId, "DRIVER", "luis@andes.pe"));
+    contextDoubles.addDriver(
+        tenantId, fleetDriverId, driverUserId, "Luis Quispe", "Q1234567", "A-IIb");
+    String driverToken = tokens.issue(driverUserId, tenantId, "DRIVER", "luis@andes.pe");
+
+    UUID otherDriverUserId = UUID.randomUUID();
+    UUID otherFleetDriverId = UUID.randomUUID();
+    contextDoubles.addAccount(new Account(otherDriverUserId, tenantId, "DRIVER", "marta@andes.pe"));
+    contextDoubles.addDriver(
+        tenantId, otherFleetDriverId, otherDriverUserId, "Marta Ruiz", "Q7654321", "A-IIb");
+    String otherDriverToken = tokens.issue(otherDriverUserId, tenantId, "DRIVER", "marta@andes.pe");
+
+    UUID unlinkedDriverUserId = UUID.randomUUID();
+    String unlinkedDriverToken =
+        tokens.issue(unlinkedDriverUserId, tenantId, "DRIVER", "sinficha@andes.pe");
+
     UUID tripId = UUID.randomUUID();
-    UUID userId = UUID.randomUUID();
-    UUID driverId = UUID.randomUUID();
+    contextDoubles.scheduleTrip(
+        tenantId, tripId, "Lima", "Arequipa", "Repuestos", LocalDate.now().plusDays(5));
+    contextDoubles.assignTrip(tripId, UUID.randomUUID(), fleetDriverId);
 
-    externalStubs.setTripDriver(tenantId, tripId, driverId);
-    externalStubs.setDriverForUser(tenantId, userId, driverId);
+    var settlementApi = new SettlementApi(mockMvc, objectMapper);
+    settlementApi
+        .registerAdvance(adminToken, tripId.toString(), new BigDecimal("250.00"), "PEN", "CASH")
+        .andExpect(status().isCreated());
+
+    contextDoubles.startTrip(tripId, Instant.now());
+    contextDoubles.finishTrip(tripId, Instant.now());
     messaging.receive(
-        new SettlementTripMessaging.Event(UUID.randomUUID(), tenantId, tripId, driverId));
+        new SettlementTripMessaging.Event(UUID.randomUUID(), tenantId, tripId, fleetDriverId));
 
-    String settlementId =
-        jdbc.queryForObject(
-            "select id from settlement.settlements where trip_id = ?", String.class, tripId);
-    String token = tokens.issue(userId, tenantId, "DRIVER", "conductor@empresa.pe");
+    String settlementBody =
+        settlementApi
+            .getByTrip(driverToken, tripId.toString())
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.tripId").value(tripId.toString()))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String settlementId = objectMapper.readTree(settlementBody).get("id").asText();
 
-    new SettlementApi(mockMvc, objectMapper).getById(token, settlementId)
+    settlementApi
+        .getById(driverToken, settlementId)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.tripId").value(tripId.toString()));
+    settlementApi
+        .listAdvances(driverToken, tripId.toString())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1));
+
+    settlementApi
+        .getByTrip(opsToken, tripId.toString())
         .andExpect(status().isOk());
-  }
-
-  @Test
-  void driverCannotQueryAnotherDriversSettlementById() throws Exception {
-    UUID tenantId = UUID.randomUUID();
-    UUID tripId = UUID.randomUUID();
-    UUID assignedDriverId = UUID.randomUUID();
-    UUID foreignUserId = UUID.randomUUID();
-    UUID foreignDriverId = UUID.randomUUID();
-
-    externalStubs.setTripDriver(tenantId, tripId, assignedDriverId);
-    externalStubs.setDriverForUser(tenantId, foreignUserId, foreignDriverId);
-    messaging.receive(
-        new SettlementTripMessaging.Event(UUID.randomUUID(), tenantId, tripId, assignedDriverId));
-
-    String settlementId =
-        jdbc.queryForObject(
-            "select id from settlement.settlements where trip_id = ?", String.class, tripId);
-    String token = tokens.issue(foreignUserId, tenantId, "DRIVER", "otro@empresa.pe");
-
-    new SettlementApi(mockMvc, objectMapper).getById(token, settlementId)
-        .andExpect(status().isNotFound());
-  }
-
-  // ── Por identificador de viaje (US28) ───────────────────────────────────────
-
-  @Test
-  void driverCanQueryOwnSettlementByTripId() throws Exception {
-    UUID tenantId = UUID.randomUUID();
-    UUID tripId = UUID.randomUUID();
-    UUID userId = UUID.randomUUID();
-    UUID driverId = UUID.randomUUID();
-
-    externalStubs.setTripDriver(tenantId, tripId, driverId);
-    externalStubs.setDriverForUser(tenantId, userId, driverId);
-    messaging.receive(
-        new SettlementTripMessaging.Event(UUID.randomUUID(), tenantId, tripId, driverId));
-
-    String token = tokens.issue(userId, tenantId, "DRIVER", "conductor@empresa.pe");
-
-    new SettlementApi(mockMvc, objectMapper).getByTrip(token, tripId.toString())
+    settlementApi
+        .getById(opsToken, settlementId)
         .andExpect(status().isOk());
-  }
+    settlementApi
+        .listAdvances(opsToken, tripId.toString())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1));
 
-  @Test
-  void driverCannotQueryAnotherDriversSettlementByTripId() throws Exception {
-    UUID tenantId = UUID.randomUUID();
-    UUID tripId = UUID.randomUUID();
-    UUID assignedDriverId = UUID.randomUUID();
-    UUID foreignUserId = UUID.randomUUID();
-    UUID foreignDriverId = UUID.randomUUID();
+    settlementApi
+        .getByTrip(otherDriverToken, tripId.toString())
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.detail").value("El viaje no existe."));
+    settlementApi
+        .getById(otherDriverToken, settlementId)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.detail").value("No existe liquidación para este viaje."));
+    settlementApi
+        .listAdvances(otherDriverToken, tripId.toString())
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.detail").value("El viaje no existe."));
 
-    externalStubs.setTripDriver(tenantId, tripId, assignedDriverId);
-    externalStubs.setDriverForUser(tenantId, foreignUserId, foreignDriverId);
-    messaging.receive(
-        new SettlementTripMessaging.Event(UUID.randomUUID(), tenantId, tripId, assignedDriverId));
+    settlementApi
+        .getByTrip(unlinkedDriverToken, tripId.toString())
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.detail").value("El viaje no existe."));
+    settlementApi
+        .getById(unlinkedDriverToken, settlementId)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.detail").value("No existe liquidación para este viaje."));
+    settlementApi
+        .listAdvances(unlinkedDriverToken, tripId.toString())
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.detail").value("El viaje no existe."));
 
-    String token = tokens.issue(foreignUserId, tenantId, "DRIVER", "otro@empresa.pe");
-
-    new SettlementApi(mockMvc, objectMapper).getByTrip(token, tripId.toString())
-        .andExpect(status().isNotFound());
-  }
-
-  // ── Adelantos (US35) ─────────────────────────────────────────────────────────
-
-  @Test
-  void driverCanQueryOwnTripAdvances() throws Exception {
-    UUID tenantId = UUID.randomUUID();
-    UUID tripId = UUID.randomUUID();
-    UUID userId = UUID.randomUUID();
-    UUID driverId = UUID.randomUUID();
-
-    externalStubs.setTripDriver(tenantId, tripId, driverId);
-    externalStubs.setDriverForUser(tenantId, userId, driverId);
-
-    String token = tokens.issue(userId, tenantId, "DRIVER", "conductor@empresa.pe");
-
-    new SettlementApi(mockMvc, objectMapper).listAdvances(token, tripId.toString())
+    settlementApi
+        .export(driverToken, settlementId)
+        .andExpect(status().isForbidden());
+    settlementApi
+        .export(opsToken, settlementId)
         .andExpect(status().isOk());
-  }
-
-  @Test
-  void driverCannotQueryAnotherDriversTripAdvances() throws Exception {
-    UUID tenantId = UUID.randomUUID();
-    UUID tripId = UUID.randomUUID();
-    UUID assignedDriverId = UUID.randomUUID();
-    UUID foreignUserId = UUID.randomUUID();
-    UUID foreignDriverId = UUID.randomUUID();
-
-    externalStubs.setTripDriver(tenantId, tripId, assignedDriverId);
-    externalStubs.setDriverForUser(tenantId, foreignUserId, foreignDriverId);
-
-    String token = tokens.issue(foreignUserId, tenantId, "DRIVER", "otro@empresa.pe");
-
-    new SettlementApi(mockMvc, objectMapper).listAdvances(token, tripId.toString())
-        .andExpect(status().isNotFound());
   }
 }

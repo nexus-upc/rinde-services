@@ -108,8 +108,22 @@ public class SettlementQueryServiceImpl implements SettlementQueryService {
         query.tenantId(), query.tripId());
   }
 
+  /**
+   * Comprueba que el conductor solicitante tenga asignado el viaje; de lo contrario responde 404
+   * para no revelar si el viaje existe.
+   */
   private void requireAssignedDriverIfDriver(
-      UUID tenantId, UUID tripId, UUID requesterUserId, String requesterRole, String notFoundMessage) {
+      UUID tenantId, UUID tripId, UUID requesterUserId, String requesterRole) {
+    requireAssignedDriverIfDriver(
+        tenantId, tripId, requesterUserId, requesterRole, TRIP_NOT_FOUND_MESSAGE);
+  }
+
+  private void requireAssignedDriverIfDriver(
+      UUID tenantId,
+      UUID tripId,
+      UUID requesterUserId,
+      String requesterRole,
+      String notFoundMessage) {
     if (!"DRIVER".equals(requesterRole)) {
       return;
     }
