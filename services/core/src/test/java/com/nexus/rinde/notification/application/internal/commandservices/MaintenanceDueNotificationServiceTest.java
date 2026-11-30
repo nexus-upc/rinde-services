@@ -76,7 +76,7 @@ class MaintenanceDueNotificationServiceTest {
     verify(emailAdapter, times(1)).send(sent.capture());
     assertThat(sent.getValue().recipient()).isEqualTo("ana@andes.pe");
     assertThat(sent.getValue().subject()).contains("ABC-123").contains("próximo");
-    assertThat(sent.getValue().body()).contains("2026-10-13");
+    assertThat(sent.getValue().body()).contains("13/10/2026");
   }
 
   @Test
