@@ -70,3 +70,28 @@ Fuente PlantUML del diagrama en el repositorio: [`./cloud_deployment_diagram_azu
 3. **Política de Costos y Presupuesto (`Azure for Students`):**
    - No se incluyen cifras de facturación mensual estimadas sin verificación directa en la calculadora oficial de Azure; el control financiero se apoya en la cuota académica **Azure for Students** con **alertas de presupuesto configuradas en USD 50 y USD 80**.
    - Para evitar consumo continuo innecesario fuera de ventanas de validación, el servidor PostgreSQL Flexible Server `Standard_B1ms` y las aplicaciones de Container Apps se mantienen encendidas únicamente durante las pruebas de integración (`S4-16`) y la sustentación del Trabajo Final.
+
+---
+
+## 6. Orden de Creación de Servicios y Despliegue en Azure (`S4-16`)
+
+Para la prueba inicial con `develop` y el despliegue conjunto en la cuenta **Azure for Students**, los recursos se aprovisionan estrictamente en este orden de dependencias:
+
+1. **Grupo de Recursos y Presupuesto:** Crear el *Resource Group* (`rg-rinde-prod`) y configurar alertas de presupuesto en **USD 50** y **USD 80**.
+2. **Azure Log Analytics Workspace:** Crear el workspace base donde se recolectará la salida de todo el entorno de contenedores.
+3. **Azure Container Registry (ACR):** Crear el registro privado e iniciar sesión para alojar las imágenes Docker del repositorio `rinde-services`.
+4. **Azure Database for PostgreSQL Flexible Server (`Standard_B1ms`):** Aprovisionar la instancia con SSL requerido, habilitar acceso desde servicios de Azure y crear las bases independientes: `rinde`, `rinde_iam`, `rinde_trip`, `rinde_fleet`, `rinde_expense`, `rinde_incident` y `rinde_subscription` *(y `rinde_settlement` al integrarse `S4-02`)*.
+5. **Azure Storage Account (Blob Storage privado):** Crear la cuenta con acceso público deshabilitado y sus contenedores privados para comprobantes de `expense` e incidencias de `incident`.
+6. **Azure Communication Services (Email):** Aprovisionar el recurso de comunicación y dominio remitente para obtener `RINDE_ACS_CONNECTION_STRING` y `RINDE_MAIL_SENDER`.
+7. **Azure Container Apps Environment:** Crear el entorno conectado al **Log Analytics Workspace** del paso 2.
+8. **Construcción y subida de imágenes a ACR (`build & push`):** Compilar y subir `gateway`, `iam`, `core`, `trip`, `fleet`, `expense`, `incident` y `subscription`.
+9. **Contenedor interno de RabbitMQ:** Desplegar `rabbitmq` dentro del Container Apps Environment con **ingress TCP interno en puerto `5672`** (sin exposición externa).
+10. **Container Apps de microservicios (todas con ingress HTTP interno exclusivo):**
+    1. **`iam` (`8081`):** Desplegar primero porque los demás servicios validan tokens/cuentas contra `IAM_SERVICE_URL`. *(Iniciar con `RINDE_MAIL_PROVIDER=demo` si se prueba sin correo real, o con `RINDE_MAIL_PROVIDER=azure` una vez listo el paso 6; no activar el perfil `prod` en `iam` hasta verificar ACS).*
+    2. **`fleet` (`8083`)** y **`trip` (`8082`):** `fleet` apunta a `IAM_SERVICE_URL`, `TRIP_SERVICE_URL` e `INCIDENT_SERVICE_URL`; `trip` apunta a `IAM_SERVICE_URL` y `FLEET_SERVICE_URL`.
+    3. **`expense` (`8084`)** e **`incident` (`8085`):** Configurar `RINDE_EVIDENCE_STORAGE_TYPE=azure-blob`, `RINDE_EVIDENCE_BLOB_CONNECTION_STRING`, `RINDE_EVIDENCE_BLOB_CONTAINER` y las URLs internas hacia `iam`, `trip` y `fleet`.
+    4. **`subscription` (`8087`):** Configurar `IAM_SERVICE_URL`, `FLEET_SERVICE_URL` y secreto de webhook.
+    5. **`core` (`8080`):** Apuntar a `IAM_SERVICE_URL`, `TRIP_SERVICE_URL`, `FLEET_SERVICE_URL`, `EXPENSE_SERVICE_URL`, `INCIDENT_SERVICE_URL`, RabbitMQ y, si corresponde, `RINDE_PUSH_PROVIDER=fcm` con `RINDE_FCM_CREDENTIALS_JSON`.
+11. **Container App de `gateway` (`8000`, ingress HTTP externo HTTPS):** Único componente backend expuesto a Internet, enrutando hacia las URLs internas de los 7 microservicios.
+12. **Azure Static Web Apps (`apps/web` y `apps/landing-page`):** Publicar ambos frontends apuntando `apps/web` hacia la URL HTTPS pública del `gateway`; acto seguido, actualizar `WEB_BASE_URL` en `iam` y los orígenes CORS permitidos en `gateway`.
+13. **Prueba de punta a punta:** Verificar `/actuator/health` en `gateway`, ejecutar `scripts/seed-demo.ps1` contra la URL pública y validar flujo completo en web, Postman y Android.
