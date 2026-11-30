@@ -395,6 +395,61 @@ public class FleetSteps {
     context.record(api.listMaintenanceAlerts(token));
   }
 
+  @Cuando(
+      "el usuario {string} registra un mantenimiento {string} para el vehículo {string} con ejecución {string}, costo {string} y próximo mantenimiento {string}")
+  public void actorRecordsMaintenanceOnVehicle(
+      String actorEmail,
+      String type,
+      String vehicleName,
+      String execDate,
+      String cost,
+      String nextDate)
+      throws Exception {
+    context.record(
+        api.recordMaintenance(
+            context.accessTokenOf(actorEmail),
+            context.vehicleIdOf(vehicleName),
+            type,
+            RelativeDates.date(execDate),
+            25000,
+            new BigDecimal(cost),
+            RelativeDates.date(nextDate),
+            "Servicio de taller"));
+  }
+
+  @Cuando(
+      "el usuario {string} registra un mantenimiento {string} para el vehículo {string} en maintenances con ejecución {string}, costo {string} y próximo mantenimiento {string}")
+  public void actorCreatesMaintenance(
+      String actorEmail,
+      String type,
+      String vehicleName,
+      String execDate,
+      String cost,
+      String nextDate)
+      throws Exception {
+    context.record(
+        api.createMaintenance(
+            context.accessTokenOf(actorEmail),
+            context.vehicleIdOf(vehicleName),
+            type,
+            RelativeDates.date(execDate),
+            25000,
+            new BigDecimal(cost),
+            RelativeDates.date(nextDate),
+            "Servicio de taller"));
+  }
+
+  @Cuando("el administrador consulta la ficha del vehículo {string}")
+  public void adminConsultsVehicleSheet(String vehicleName) throws Exception {
+    context.record(
+        api.getVehicle(context.currentAdministratorToken(), context.vehicleIdOf(vehicleName)));
+  }
+
+  @Cuando("el administrador {string} consulta la ficha del vehículo {string}")
+  public void specificAdminConsultsVehicleSheet(String email, String vehicleName) throws Exception {
+    context.record(api.getVehicle(context.accessTokenOf(email), context.vehicleIdOf(vehicleName)));
+  }
+
   // --- VERIFICACIONES ESPECÍFICAS ---
 
   @Y("la lista contiene {int} vehículos")
