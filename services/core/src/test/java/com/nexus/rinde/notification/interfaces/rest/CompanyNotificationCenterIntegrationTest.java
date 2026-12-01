@@ -109,7 +109,7 @@ class CompanyNotificationCenterIntegrationTest extends AbstractIntegrationTest {
             "EXPENSE_PENDING_REVIEW",
             "Gasto pendiente de revisión",
             "Se registró un gasto por PEN 10.00 para revisar.",
-            "/expenses?tripId=" + UUID.randomUUID(),
+            "/expenses/" + UUID.randomUUID(),
             Instant.parse(createdAt)));
   }
 

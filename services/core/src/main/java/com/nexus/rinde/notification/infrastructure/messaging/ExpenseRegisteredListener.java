@@ -29,7 +29,7 @@ public class ExpenseRegisteredListener {
             NotificationType.EXPENSE_PENDING_REVIEW,
             "Gasto pendiente de revisión",
             "Se registró un gasto por " + event.currency() + " " + amount + " para revisar.",
-            "/expenses?tripId=" + event.tripId(),
+            "/expenses/" + event.tripId(),
             event.occurredAt()));
   }
 }

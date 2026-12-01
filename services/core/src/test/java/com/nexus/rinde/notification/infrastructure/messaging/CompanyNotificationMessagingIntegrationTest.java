@@ -96,7 +96,7 @@ class CompanyNotificationMessagingIntegrationTest extends AbstractIntegrationTes
     assertThat(expenseNotice.getType()).isEqualTo("EXPENSE_PENDING_REVIEW");
     assertThat(expenseNotice.getMessage())
         .isEqualTo("Se registró un gasto por PEN 180.50 para revisar.");
-    assertThat(expenseNotice.getLink()).isEqualTo("/expenses?tripId=" + expense.tripId());
+    assertThat(expenseNotice.getLink()).isEqualTo("/expenses/" + expense.tripId());
 
     CompanyNotificationEntity incidentNotice =
         notifications.findByEventId(incident.eventId()).orElseThrow();
@@ -168,7 +168,7 @@ class CompanyNotificationMessagingIntegrationTest extends AbstractIntegrationTes
         UUID.randomUUID(),
         UUID.randomUUID(),
         UUID.randomUUID(),
-        "ACCIDENTE");
+        "DELAY");
   }
 
   private TripFinishedNotification tripFinished(UUID tenantId) {

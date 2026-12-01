@@ -39,7 +39,7 @@ class CompanyNotificationRecorderTest {
     verify(notifications, times(1)).saveAndFlush(saved.capture());
     assertThat(saved.getValue().getEventId()).isEqualTo(eventId);
     assertThat(saved.getValue().getType()).isEqualTo("EXPENSE_PENDING_REVIEW");
-    assertThat(saved.getValue().getLink()).isEqualTo("/expenses?tripId=abc");
+    assertThat(saved.getValue().getLink()).isEqualTo("/expenses/abc");
   }
 
   @Test
@@ -82,7 +82,7 @@ class CompanyNotificationRecorderTest {
         NotificationType.EXPENSE_PENDING_REVIEW,
         "Gasto pendiente de revisión",
         "Se registró un gasto por PEN 180.50 para revisar.",
-        "/expenses?tripId=abc",
+        "/expenses/abc",
         Instant.parse("2026-11-25T14:00:00Z"));
   }
 }
