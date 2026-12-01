@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SettlementQueryServiceImpl implements SettlementQueryService {
 
   private static final String TRIP_NOT_FOUND_MESSAGE = "El viaje no existe.";
-  private static final String SETTLEMENT_NOT_FOUND_MESSAGE = "No existe liquidación para este viaje.";
+  private static final String SETTLEMENT_NOT_FOUND_MESSAGE = "La liquidación no existe.";
 
   private final SettlementRepository settlementRepository;
   private final TripAdvanceRepository tripAdvanceRepository;
@@ -73,7 +73,7 @@ public class SettlementQueryServiceImpl implements SettlementQueryService {
         TRIP_NOT_FOUND_MESSAGE);
     return settlementRepository
         .findByTripIdAndTenantId(query.tripId(), query.tenantId())
-        .orElseThrow(() -> new ResourceNotFoundException(SETTLEMENT_NOT_FOUND_MESSAGE));
+        .orElseThrow(() -> new ResourceNotFoundException("No existe liquidación para este viaje."));
   }
 
   @Override
