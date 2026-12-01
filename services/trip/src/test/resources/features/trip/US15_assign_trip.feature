@@ -98,3 +98,10 @@ Característica: US15 Asignar vehículo y conductor
     Y que el administrador "otro@otra.pe" inició sesión
     Cuando un administrador de otra empresa asigna el viaje "viaje"
     Entonces la respuesta tiene código 404
+
+  Escenario: Rechazar la asignación cuando la suscripción de la empresa está restringida
+    Cuando el administrador programa el viaje "viaje" de "Lima" a "Arequipa" con carga "Repuestos" y salida "HOY+5"
+    Y que la suscripción de la empresa con RUC "20123456789" está restringida
+    Y el administrador asigna el viaje "viaje" al vehículo "camión" y al conductor "luis@andes.pe"
+    Entonces la respuesta tiene código 403
+    Y el mensaje de error contiene "La suscripción está vencida"

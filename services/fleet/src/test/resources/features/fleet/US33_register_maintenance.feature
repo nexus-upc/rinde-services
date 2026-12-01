@@ -48,3 +48,15 @@ Característica: US33 Registrar mantenimientos de vehículos
     Cuando el usuario "otro@otra.pe" registra un mantenimiento "PREVENTIVE" para el vehículo "camion" con ejecución "HOY-1", costo "350.00" y próximo mantenimiento "HOY+30"
     Entonces la respuesta tiene código 404
     Y el mensaje de error es "El vehículo no existe."
+
+  Escenario: Rechazar un mantenimiento cuando la suscripción de la empresa está restringida
+    Dado que la suscripción de la empresa con RUC "20123456789" está restringida
+    Cuando el administrador registra un mantenimiento "PREVENTIVE" para el vehículo "camion" con ejecución "HOY-5", costo "450.00" y próximo mantenimiento "HOY+60"
+    Entonces la respuesta tiene código 403
+    Y el mensaje de error contiene "La suscripción está vencida"
+
+  Escenario: Rechazar un mantenimiento desde el recurso de mantenimientos cuando la empresa está restringida
+    Dado que la suscripción de la empresa con RUC "20123456789" está restringida
+    Cuando el usuario "ana@andes.pe" registra un mantenimiento "CORRECTIVE" para el vehículo "camion" en maintenances con ejecución "HOY-2", costo "920.00" y próximo mantenimiento "HOY+90"
+    Entonces la respuesta tiene código 403
+    Y el mensaje de error contiene "La suscripción está vencida"
