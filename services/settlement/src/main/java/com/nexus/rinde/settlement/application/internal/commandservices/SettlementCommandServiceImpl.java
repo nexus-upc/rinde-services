@@ -108,6 +108,6 @@ public class SettlementCommandServiceImpl implements SettlementCommandService {
   private Settlement loadSettlement(UUID settlementId, UUID tenantId) {
     return settlementRepository
         .findByIdAndTenantId(settlementId, tenantId)
-        .orElseThrow(() -> new ResourceNotFoundException("No existe liquidación para este viaje."));
+        .orElseThrow(() -> new ResourceNotFoundException("La liquidación no existe."));
   }
 }

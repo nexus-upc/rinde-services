@@ -5,11 +5,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.nexus.rinde.settlement.infrastructure.messaging.SettlementTripMessaging;
 import com.nexus.rinde.support.AbstractIntegrationTest;
-import com.nexus.rinde.support.ContextDoubles.Account;
 import com.nexus.rinde.support.SettlementApi;
 import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,43 +23,36 @@ class SettlementDriverAccessIntegrationTest extends AbstractIntegrationTest {
   @Test
   @DisplayName("El conductor ve solo su viaje resolviendo driverId en Fleet; otro conductor recibe 404")
   void driverQueriesOwnTripViaFleetIdWhileOtherDriverGets404() throws Exception {
-    UUID tenantId = UUID.fromString(api.registerAndVerifyTenant("ana@andes.pe"));
-    String adminToken = api.accessTokenFor("ana@andes.pe");
-
-    UUID opsUserId = UUID.randomUUID();
-    contextDoubles.addAccount(new Account(opsUserId, tenantId, "OPERATIONS_MANAGER", "ops@andes.pe"));
-    String opsToken = tokens.issue(opsUserId, tenantId, "OPERATIONS_MANAGER", "ops@andes.pe");
+    UUID tenantId = UUID.randomUUID();
+    String adminToken =
+        tokens.issue(UUID.randomUUID(), tenantId, "ADMINISTRATOR", "ana@andes.pe");
+    String opsToken =
+        tokens.issue(UUID.randomUUID(), tenantId, "OPERATIONS_MANAGER", "ops@andes.pe");
 
     UUID driverUserId = UUID.randomUUID();
     UUID fleetDriverId = UUID.randomUUID();
-    contextDoubles.addAccount(new Account(driverUserId, tenantId, "DRIVER", "luis@andes.pe"));
-    contextDoubles.addDriver(
-        tenantId, fleetDriverId, driverUserId, "Luis Quispe", "Q1234567", "A-IIb");
+    externalStubs.setDriverForUser(tenantId, driverUserId, fleetDriverId);
     String driverToken = tokens.issue(driverUserId, tenantId, "DRIVER", "luis@andes.pe");
 
     UUID otherDriverUserId = UUID.randomUUID();
-    UUID otherFleetDriverId = UUID.randomUUID();
-    contextDoubles.addAccount(new Account(otherDriverUserId, tenantId, "DRIVER", "marta@andes.pe"));
-    contextDoubles.addDriver(
-        tenantId, otherFleetDriverId, otherDriverUserId, "Marta Ruiz", "Q7654321", "A-IIb");
-    String otherDriverToken = tokens.issue(otherDriverUserId, tenantId, "DRIVER", "marta@andes.pe");
+    externalStubs.setDriverForUser(tenantId, otherDriverUserId, UUID.randomUUID());
+    String otherDriverToken =
+        tokens.issue(otherDriverUserId, tenantId, "DRIVER", "marta@andes.pe");
 
-    UUID unlinkedDriverUserId = UUID.randomUUID();
+    // Usuario conductor sin ficha en Fleet: el stub por defecto responde 404.
     String unlinkedDriverToken =
-        tokens.issue(unlinkedDriverUserId, tenantId, "DRIVER", "sinficha@andes.pe");
+        tokens.issue(UUID.randomUUID(), tenantId, "DRIVER", "sinficha@andes.pe");
 
     UUID tripId = UUID.randomUUID();
-    contextDoubles.scheduleTrip(
-        tenantId, tripId, "Lima", "Arequipa", "Repuestos", LocalDate.now().plusDays(5));
-    contextDoubles.assignTrip(tripId, UUID.randomUUID(), fleetDriverId);
+    externalStubs.setTripStatus(tenantId, tripId, "SCHEDULED");
+    externalStubs.setTripDriver(tenantId, tripId, fleetDriverId);
 
     var settlementApi = new SettlementApi(mockMvc, objectMapper);
     settlementApi
         .registerAdvance(adminToken, tripId.toString(), new BigDecimal("250.00"), "PEN", "CASH")
         .andExpect(status().isCreated());
 
-    contextDoubles.startTrip(tripId, Instant.now());
-    contextDoubles.finishTrip(tripId, Instant.now());
+    externalStubs.setTripStatus(tenantId, tripId, "FINISHED");
     messaging.receive(
         new SettlementTripMessaging.Event(UUID.randomUUID(), tenantId, tripId, fleetDriverId));
 
@@ -85,48 +75,29 @@ class SettlementDriverAccessIntegrationTest extends AbstractIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1));
 
-    settlementApi
-        .getByTrip(opsToken, tripId.toString())
-        .andExpect(status().isOk());
-    settlementApi
-        .getById(opsToken, settlementId)
-        .andExpect(status().isOk());
+    settlementApi.getByTrip(opsToken, tripId.toString()).andExpect(status().isOk());
+    settlementApi.getById(opsToken, settlementId).andExpect(status().isOk());
     settlementApi
         .listAdvances(opsToken, tripId.toString())
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1));
 
-    settlementApi
-        .getByTrip(otherDriverToken, tripId.toString())
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.detail").value("El viaje no existe."));
-    settlementApi
-        .getById(otherDriverToken, settlementId)
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.detail").value("No existe liquidación para este viaje."));
-    settlementApi
-        .listAdvances(otherDriverToken, tripId.toString())
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.detail").value("El viaje no existe."));
+    for (String token : new String[] {otherDriverToken, unlinkedDriverToken}) {
+      settlementApi
+          .getByTrip(token, tripId.toString())
+          .andExpect(status().isNotFound())
+          .andExpect(jsonPath("$.detail").value("El viaje no existe."));
+      settlementApi
+          .getById(token, settlementId)
+          .andExpect(status().isNotFound())
+          .andExpect(jsonPath("$.detail").value("La liquidación no existe."));
+      settlementApi
+          .listAdvances(token, tripId.toString())
+          .andExpect(status().isNotFound())
+          .andExpect(jsonPath("$.detail").value("El viaje no existe."));
+    }
 
-    settlementApi
-        .getByTrip(unlinkedDriverToken, tripId.toString())
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.detail").value("El viaje no existe."));
-    settlementApi
-        .getById(unlinkedDriverToken, settlementId)
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.detail").value("No existe liquidación para este viaje."));
-    settlementApi
-        .listAdvances(unlinkedDriverToken, tripId.toString())
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.detail").value("El viaje no existe."));
-
-    settlementApi
-        .export(driverToken, settlementId)
-        .andExpect(status().isForbidden());
-    settlementApi
-        .export(opsToken, settlementId)
-        .andExpect(status().isOk());
+    settlementApi.export(driverToken, settlementId).andExpect(status().isForbidden());
+    settlementApi.export(opsToken, settlementId).andExpect(status().isOk());
   }
 }
