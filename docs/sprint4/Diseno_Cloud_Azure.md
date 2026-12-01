@@ -9,7 +9,7 @@
 
 ## 1. Contexto de Adaptación de AWS a Microsoft Azure
 
-En el Sprint 3 (`docs/sprint3/Diseno_Cloud.md`) se planteó un diseño de referencia sobre AWS con énfasis en Multi-AZ y servicios administrados de producción continua. Para el Sprint 4, el equipo decidió ejecutar el despliegue real sobre **Microsoft Azure** aprovechando la suscripción académica **Azure for Students** disponible en el equipo, con una topología optimizada para operar bajo presupuesto controlado (alertas de presupuesto en **USD 50** y **USD 80**, encendido bajo demanda para pruebas e integración y para la exposición final).
+En el Sprint 3 (`docs/sprint3/Diseno_Cloud.md`) se planteó un diseño de referencia sobre AWS con énfasis en Multi-AZ y servicios administrados de producción continua. Para el Sprint 4, el equipo decidió ejecutar el despliegue real sobre **Microsoft Azure** aprovechando la suscripción académica **Azure for Students** disponible en el equipo, con una topología optimizada para operar bajo presupuesto controlado (tope de **50 US$ mensuales** con alertas al **50, 80 y 100%**, encendido bajo demanda para pruebas e integración y para la exposición final).
 
 Esta adaptación conserva intactos los principios arquitectónicos de RINDE:
 1. **Aislamiento de datos (*Database-per-Service*):** Cada microservicio mantiene su propia base de datos lógica en PostgreSQL sin consultas cruzadas ni compartición de esquemas.
@@ -68,7 +68,7 @@ Fuente PlantUML del diagrama en el repositorio: [`./cloud_deployment_diagram_azu
 2. **Cliente Android (`apps/mobile`):**
    El APK en variante `release` bloquea tráfico HTTP en claro (`cleartextTrafficPermitted="false"` en `network_security_config.xml`), consumiendo exclusivamente la URL HTTPS del `gateway` en Azure Container Apps y recibiendo notificaciones vía FCM sin guardar secretos de Firebase en Git (`app/google-services.json` permanece ignorado localmente).
 3. **Política de Costos y Presupuesto (`Azure for Students`):**
-   - No se incluyen cifras de facturación mensual estimadas sin verificación directa en la calculadora oficial de Azure; el control financiero se apoya en la cuota académica **Azure for Students** con **alertas de presupuesto configuradas en USD 50 y USD 80**.
+   - No se incluyen cifras de facturación mensual estimadas sin verificación directa en la calculadora oficial de Azure; el control financiero se apoya en la cuota académica **Azure for Students** con un presupuesto de **50 US$ mensuales** y **alertas configuradas al 50, 80 y 100%**.
    - Para evitar consumo continuo innecesario fuera de ventanas de validación, el servidor PostgreSQL Flexible Server `Standard_B1ms` y las aplicaciones de Container Apps se mantienen encendidas únicamente durante las pruebas de integración (`S4-16`) y la sustentación del Trabajo Final.
 
 ---
@@ -77,7 +77,7 @@ Fuente PlantUML del diagrama en el repositorio: [`./cloud_deployment_diagram_azu
 
 Para la prueba inicial con `develop` y el despliegue conjunto en la cuenta **Azure for Students**, los recursos se aprovisionan estrictamente en este orden de dependencias:
 
-1. **Grupo de Recursos y Presupuesto:** Crear el *Resource Group* (`rg-rinde-prod`) y configurar alertas de presupuesto en **USD 50** y **USD 80**.
+1. **Grupo de Recursos y Presupuesto:** Crear el *Resource Group* (`rinde-rg`) y configurar el presupuesto de **50 US$ mensuales** con alertas al **50, 80 y 100%**.
 2. **Azure Log Analytics Workspace:** Crear el workspace base donde se recolectará la salida de todo el entorno de contenedores.
 3. **Azure Container Registry (ACR):** Crear el registro privado e iniciar sesión para alojar las imágenes Docker del repositorio `rinde-services`.
 4. **Azure Database for PostgreSQL Flexible Server (`Standard_B1ms`):** Aprovisionar la instancia con SSL requerido, habilitar acceso desde servicios de Azure y crear las bases independientes: `rinde`, `rinde_iam`, `rinde_trip`, `rinde_fleet`, `rinde_expense`, `rinde_incident` y `rinde_subscription` *(y `rinde_settlement` al integrarse `S4-02`)*.

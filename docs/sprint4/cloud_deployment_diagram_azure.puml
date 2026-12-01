@@ -38,7 +38,7 @@ skinparam rectangle {
 }
 
 title Diagrama de Despliegue en Microsoft Azure - RINDE by NEXUS (Sprint 4)
-footer Cuenta Azure for Students (alertas en USD 50 y USD 80) — Encendido bajo demanda para pruebas y exposición
+footer Cuenta Azure for Students (presupuesto 50 US$ mensuales con alertas al 50, 80 y 100%) — Encendido bajo demanda para pruebas y exposición
 
 actor "Administrador / Operador\n(Navegador Web)" as AdminClient #D1ECF1
 actor "Visitante Web\n(Landing Pública)" as PublicVisitor #E2E3E5
@@ -48,7 +48,7 @@ cloud "Servicio Externo" {
   [Firebase Cloud Messaging (FCM)\n(Avisos push hacia Android)] as FCM #FFE5D0
 }
 
-rectangle "Microsoft Azure — Grupo de Recursos RINDE (Azure for Students)" {
+rectangle "Microsoft Azure — Grupo de Recursos rinde-rg (Azure for Students)" {
 
   package "Distribución Frontend (Azure Static Web Apps — HTTPS)" as SWA {
     [Static Web App: Web\n(Angular SPA - apps/web)] as SwaWeb #CCE5FF
