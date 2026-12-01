@@ -4,6 +4,7 @@ import com.nexus.rinde.configuration.remote.RemoteServiceUnavailableException;
 import com.nexus.rinde.settlement.interfaces.acl.SettlementContextFacade;
 import com.nexus.rinde.settlement.interfaces.acl.SettlementSummary;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -66,11 +67,34 @@ public class HttpSettlementContextFacade implements SettlementContextFacade {
     }
   }
 
-  record SettlementResponse(String status, BigDecimal advanceAmount, BigDecimal advanceBalance) {
-    SettlementSummary toSummary() {
-      return new SettlementSummary(status, advanceAmount, advanceBalance);
+  @Override
+  public Optional<String> findLatestAdvanceDeliveryMethod(UUID tripId, UUID tenantId) {
+    try {
+      return Optional.ofNullable(
+              client
+                  .get()
+                  .uri(
+                      "/api/internal/v1/settlements/tenants/{tenantId}/trips/{tripId}/latest-advance-delivery-method",
+                      tenantId,
+                      tripId)
+                  .retrieve()
+                  .body(AdvanceDeliveryMethodResponse.class))
+          .map(AdvanceDeliveryMethodResponse::deliveryMethod);
+    } catch (HttpClientErrorException.NotFound ex) {
+      return Optional.empty();
+    } catch (RestClientException ex) {
+      throw new RemoteServiceUnavailableException(SERVICE, ex);
     }
   }
+
+  record SettlementResponse(
+      UUID id, String status, BigDecimal advanceAmount, BigDecimal advanceBalance, Instant closedAt) {
+    SettlementSummary toSummary() {
+      return new SettlementSummary(id, status, advanceAmount, advanceBalance, closedAt);
+    }
+  }
+
+  record AdvanceDeliveryMethodResponse(String deliveryMethod) {}
 
   record OpenCountResponse(Long count) {}
 }

@@ -31,6 +31,11 @@ public class SettlementDouble implements SettlementContextFacade {
   }
 
   @Override
+  public Optional<String> findLatestAdvanceDeliveryMethod(UUID tripId, UUID tenantId) {
+    return Optional.empty();
+  }
+
+  @Override
   public long countOpenByTenantId(UUID tenantId) {
     return openCounts.getOrDefault(tenantId, 0L);
   }
