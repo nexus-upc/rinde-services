@@ -16,9 +16,18 @@ import org.springframework.stereotype.Component;
 public class SettlementDouble implements SettlementContextFacade {
 
   private final Map<UUID, Long> openCounts = new ConcurrentHashMap<>();
+  private final Map<UUID, SettlementSummary> settlements = new ConcurrentHashMap<>();
+  private final Map<UUID, String> deliveryMethods = new ConcurrentHashMap<>();
 
   public void reset() {
     openCounts.clear();
+    settlements.clear();
+    deliveryMethods.clear();
+  }
+
+  public void setSettlement(UUID tripId, SettlementSummary settlement, String deliveryMethod) {
+    settlements.put(tripId, settlement);
+    deliveryMethods.put(tripId, deliveryMethod);
   }
 
   public void setOpenCount(UUID tenantId, long count) {
@@ -27,12 +36,12 @@ public class SettlementDouble implements SettlementContextFacade {
 
   @Override
   public Optional<SettlementSummary> findByTripIdAndTenantId(UUID tripId, UUID tenantId) {
-    return Optional.empty();
+    return Optional.ofNullable(settlements.get(tripId));
   }
 
   @Override
   public Optional<String> findLatestAdvanceDeliveryMethod(UUID tripId, UUID tenantId) {
-    return Optional.empty();
+    return Optional.ofNullable(deliveryMethods.get(tripId));
   }
 
   @Override

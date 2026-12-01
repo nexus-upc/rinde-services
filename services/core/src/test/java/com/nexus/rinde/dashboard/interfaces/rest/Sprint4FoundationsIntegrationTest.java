@@ -8,6 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.nexus.rinde.support.AbstractIntegrationTest;
 import com.nexus.rinde.support.RelativeDates;
+import com.nexus.rinde.incident.interfaces.acl.OpenIncidentSummary;
+import com.nexus.rinde.settlement.interfaces.acl.SettlementSummary;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -114,5 +118,76 @@ class Sprint4FoundationsIntegrationTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.openIncidents").isArray())
         .andExpect(jsonPath("$.partial").value(false))
         .andExpect(jsonPath("$.unavailableSources").isArray());
+  }
+
+  @Test
+  void tripSummaryCombinesFleetExpensesSettlementAndIncidents() throws Exception {
+    UUID tenantId = UUID.randomUUID();
+    UUID tripId = UUID.randomUUID();
+    UUID otherTripId = UUID.randomUUID();
+    UUID vehicleId = UUID.randomUUID();
+    UUID driverId = UUID.randomUUID();
+    UUID settlementId = UUID.randomUUID();
+    UUID incidentId = UUID.randomUUID();
+    LocalDate today = LocalDate.parse(RelativeDates.resolve("HOY"));
+    contextDoubles.registerTenant(tenantId, "ops@rinde.pe");
+    contextDoubles.addVehicle(tenantId, vehicleId, "ABC-123", "Volvo", "FH");
+    contextDoubles.addDriver(tenantId, driverId, "Luis Quispe Mamani", "Q12345678", "A-IIIb");
+    contextDoubles.scheduleTrip(tenantId, tripId, "Lima", "Trujillo", "Carga seca", today);
+    contextDoubles.assignTrip(tripId, vehicleId, driverId);
+    expenseDouble.addExpense(
+        tenantId, tripId, UUID.randomUUID(), "FUEL", new BigDecimal("180.50"), today, "APPROVED");
+    expenseDouble.addExpense(
+        tenantId, tripId, UUID.randomUUID(), "TOLL", new BigDecimal("28.40"), today, "OBSERVED");
+    expenseDouble.addExpense(
+        tenantId, tripId, UUID.randomUUID(), "FOOD", new BigDecimal("35.00"), today, "REGISTERED");
+    settlementDouble.setSettlement(
+        tripId,
+        new SettlementSummary(
+            settlementId, "OPEN", new BigDecimal("500.00"), new BigDecimal("319.50"), null),
+        "CASH");
+    incidentDouble.addOpenIncident(
+        tenantId,
+        new OpenIncidentSummary(
+            incidentId, tripId, vehicleId, "DELAY", "Tráfico", "OPEN", Instant.now()));
+    incidentDouble.addOpenIncident(
+        tenantId,
+        new OpenIncidentSummary(
+            UUID.randomUUID(), otherTripId, vehicleId, "BREAKDOWN", "Frenos", "OPEN",
+            Instant.now()));
+    String opsToken =
+        tokens.issue(UUID.randomUUID(), tenantId, "OPERATIONS_MANAGER", "ops@rinde.pe");
+
+    mockMvc
+        .perform(
+            get("/api/v1/dashboard/trips/{tripId}/summary", tripId)
+                .header("Authorization", "Bearer " + opsToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.vehiclePlate").value("ABC-123"))
+        .andExpect(jsonPath("$.driverName").value("Luis Quispe Mamani"))
+        .andExpect(jsonPath("$.expenseCount").value(3))
+        .andExpect(jsonPath("$.expenseCountsByStatus.APPROVED").value(1))
+        .andExpect(jsonPath("$.expenseCountsByStatus.OBSERVED").value(1))
+        .andExpect(jsonPath("$.expenseCountsByStatus.REGISTERED").value(1))
+        .andExpect(jsonPath("$.expenseCountsByStatus.PENDING_SUPPORT").value(0))
+        .andExpect(jsonPath("$.approvedTotal").value(180.50))
+        .andExpect(jsonPath("$.pendingReviewCount").value(1))
+        .andExpect(jsonPath("$.settlementId").value(settlementId.toString()))
+        .andExpect(jsonPath("$.advanceAmount").value(500.00))
+        .andExpect(jsonPath("$.advanceDeliveryMethod").value("CASH"))
+        .andExpect(jsonPath("$.openIncidents.length()").value(1))
+        .andExpect(jsonPath("$.openIncidents[0].id").value(incidentId.toString()))
+        .andExpect(jsonPath("$.partial").value(false));
+
+    incidentDouble.makeUnavailable();
+    mockMvc
+        .perform(
+            get("/api/v1/dashboard/trips/{tripId}/summary", tripId)
+                .header("Authorization", "Bearer " + opsToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverName").value("Luis Quispe Mamani"))
+        .andExpect(jsonPath("$.openIncidents.length()").value(0))
+        .andExpect(jsonPath("$.partial").value(true))
+        .andExpect(jsonPath("$.unavailableSources[0]").value("INCIDENT"));
   }
 }

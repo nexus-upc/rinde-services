@@ -9,6 +9,7 @@ import com.nexus.rinde.dashboard.interfaces.rest.resources.DashboardChartsResour
 import com.nexus.rinde.dashboard.interfaces.rest.resources.FleetStatusResource;
 import com.nexus.rinde.dashboard.interfaces.rest.resources.FleetStatusResource.DriverSummary;
 import com.nexus.rinde.dashboard.interfaces.rest.resources.FleetStatusResource.VehicleSummary;
+import com.nexus.rinde.dashboard.interfaces.rest.resources.OpenIncidentItem;
 import com.nexus.rinde.dashboard.interfaces.rest.resources.OperationalMetricsResource;
 import com.nexus.rinde.dashboard.interfaces.rest.resources.TripSummaryResource;
 import com.nexus.rinde.configuration.remote.RemoteServiceUnavailableException;
@@ -27,6 +28,8 @@ import com.nexus.rinde.trip.interfaces.acl.TripSummary;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -40,6 +43,9 @@ import org.springframework.web.server.ResponseStatusException;
 /** Implementación del servicio de consulta del dashboard operativo. */
 @Service
 public class DashboardQueryServiceImpl implements DashboardQueryService {
+
+  private static final List<String> EXPENSE_STATUSES =
+      List.of("REGISTERED", "PENDING_SUPPORT", "APPROVED", "OBSERVED");
 
   private final TripContextFacade tripFacade;
   private final SettlementContextFacade settlementFacade;
@@ -66,33 +72,81 @@ public class DashboardQueryServiceImpl implements DashboardQueryService {
   @Override
   @Transactional(readOnly = true)
   public TripSummaryResource handle(GetTripSummaryQuery query) {
+    UUID tenantId = query.tenantId();
+    UUID tripId = query.tripId();
     TripSummary trip =
         tripFacade
-            .findByIdAndTenantId(query.tripId(), query.tenantId())
+            .findByIdAndTenantId(tripId, tenantId)
             .orElseThrow(() -> new ResourceNotFoundException("El viaje no existe."));
+    List<String> unavailable = new ArrayList<>();
 
-    List<ExpenseSummary> expenses =
-        expenseFacade.findByTenantIdAndTripId(query.tenantId(), query.tripId());
-
-    BigDecimal expenseTotal =
+    List<ExpenseSummary> expenses = List.of();
+    try {
+      expenses = expenseFacade.findByTenantIdAndTripId(tenantId, tripId);
+    } catch (RemoteServiceUnavailableException ex) {
+      unavailable.add("EXPENSE");
+    }
+    Map<String, Integer> countsByStatus = new LinkedHashMap<>();
+    for (String status : EXPENSE_STATUSES) {
+      countsByStatus.put(status, 0);
+    }
+    expenses.forEach(e -> countsByStatus.merge(e.status(), 1, Integer::sum));
+    BigDecimal approvedTotal =
         expenses.stream()
             .filter(e -> "APPROVED".equals(e.status()))
-            .map(e -> e.amount())
+            .map(ExpenseSummary::amount)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-
     String expenseCurrency =
         expenses.stream()
             .filter(e -> "APPROVED".equals(e.status()))
-            .map(e -> e.currency())
+            .map(ExpenseSummary::currency)
             .findFirst()
             .orElse("PEN");
+    int pendingReview =
+        countsByStatus.get("REGISTERED") + countsByStatus.get("PENDING_SUPPORT");
 
-    SettlementSummary settlement;
+    String vehiclePlate = null;
+    String driverName = null;
     try {
-      settlement =
-          settlementFacade.findByTripIdAndTenantId(query.tripId(), query.tenantId()).orElse(null);
+      vehiclePlate =
+          trip.vehicleId() == null
+              ? null
+              : fleetFacade.findVehiclesByTenantId(tenantId).stream()
+                  .filter(v -> trip.vehicleId().equals(v.id()))
+                  .map(FleetVehicleSummary::plateNumber)
+                  .findFirst()
+                  .orElse(null);
+      driverName =
+          trip.driverId() == null
+              ? null
+              : fleetFacade.findDriversByTenantId(tenantId).stream()
+                  .filter(d -> trip.driverId().equals(d.id()))
+                  .map(FleetDriverSummary::fullName)
+                  .findFirst()
+                  .orElse(null);
     } catch (RemoteServiceUnavailableException ex) {
-      settlement = null;
+      unavailable.add("FLEET");
+    }
+
+    SettlementSummary settlement = null;
+    String deliveryMethod = null;
+    try {
+      settlement = settlementFacade.findByTripIdAndTenantId(tripId, tenantId).orElse(null);
+      deliveryMethod =
+          settlementFacade.findLatestAdvanceDeliveryMethod(tripId, tenantId).orElse(null);
+    } catch (RemoteServiceUnavailableException ex) {
+      unavailable.add("SETTLEMENT");
+    }
+
+    List<OpenIncidentItem> openIncidents = List.of();
+    try {
+      openIncidents =
+          incidentFacade.findOpenByTenantId(tenantId).stream()
+              .filter(i -> tripId.equals(i.tripId()))
+              .map(i -> new OpenIncidentItem(i.id(), i.type(), i.status(), i.reportedAt()))
+              .toList();
+    } catch (RemoteServiceUnavailableException ex) {
+      unavailable.add("INCIDENT");
     }
 
     return new TripSummaryResource(
@@ -109,22 +163,22 @@ public class DashboardQueryServiceImpl implements DashboardQueryService {
         trip.startedAt(),
         trip.finishedAt(),
         expenses.size(),
-        expenseTotal,
+        approvedTotal,
         expenseCurrency,
         settlement != null ? settlement.status() : null,
         settlement != null ? settlement.advanceAmount() : null,
         settlement != null ? settlement.advanceBalance() : null,
-        null,
-        null,
-        Map.of("REGISTERED", 0, "PENDING_SUPPORT", 0, "APPROVED", 0, "OBSERVED", 0),
-        BigDecimal.ZERO,
-        0,
-        null,
-        null,
-        null,
-        List.of(),
-        false,
-        List.of());
+        vehiclePlate,
+        driverName,
+        countsByStatus,
+        approvedTotal,
+        pendingReview,
+        deliveryMethod,
+        settlement != null ? settlement.id() : null,
+        settlement != null ? settlement.closedAt() : null,
+        openIncidents,
+        !unavailable.isEmpty(),
+        List.copyOf(unavailable));
   }
 
   @Override
