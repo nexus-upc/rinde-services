@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import com.nexus.rinde.support.SettlementDouble;
 
 /** Base de las pruebas de integración: contexto completo contra rinde_test, con datos limpios. */
 @SpringBootTest
@@ -22,6 +23,7 @@ public abstract class AbstractIntegrationTest {
   @Autowired protected ContextDoubles contextDoubles;
   @Autowired protected ExpenseDouble expenseDouble;
   @Autowired protected IncidentDouble incidentDouble;
+  @Autowired protected SettlementDouble settlementDouble;
   @Autowired protected TestTokens tokens;
   @Autowired protected MockMvc mockMvc;
   @Autowired protected ObjectMapper objectMapper;
@@ -36,6 +38,8 @@ public abstract class AbstractIntegrationTest {
     registry.add("rinde.fleet.remote-enabled", () -> false);
     registry.add("rinde.expense.remote-enabled", () -> false);
     registry.add("rinde.incident.remote-enabled", () -> false);
+    registry.add("rinde.settlement.remote-enabled", () -> false);
+    registry.add("management.health.rabbit.enabled", () -> false);
     registry.add("rinde.messaging.notification.queue", () -> NOTIFICATION_QUEUE);
     registry.add("rinde.messaging.exchange", () -> NOTIFICATION_QUEUE + ".events");
     registry.add("spring.rabbitmq.listener.simple.auto-startup", () -> false);
@@ -48,6 +52,7 @@ public abstract class AbstractIntegrationTest {
     contextDoubles.reset();
     expenseDouble.reset();
     incidentDouble.reset();
+    settlementDouble.reset();
     api = new TenantAccess(contextDoubles, tokens);
   }
 }

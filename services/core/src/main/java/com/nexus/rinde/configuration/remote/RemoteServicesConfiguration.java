@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
-/** Clientes hacia Trip, Fleet, Expense e Incident separados, con los mismos tiempos de espera. */
+/** Clientes hacia Trip, Fleet, Expense, Incident y Settlement separados, con los mismos tiempos de espera. */
 @Configuration
 public class RemoteServicesConfiguration {
 
@@ -40,6 +40,14 @@ public class RemoteServicesConfiguration {
   public RestClient expenseRestClient(
       RestClient.Builder builder,
       @Value("${rinde.expense.base-url:http://localhost:8084}") String baseUrl) {
+    return client(builder, baseUrl);
+  }
+
+  @Bean
+  @ConditionalOnProperty(name = "rinde.settlement.remote-enabled", havingValue = "true")
+  public RestClient settlementRestClient(
+      RestClient.Builder builder,
+      @Value("${rinde.settlement.base-url:http://localhost:8086}") String baseUrl) {
     return client(builder, baseUrl);
   }
 

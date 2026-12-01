@@ -3,6 +3,7 @@ package com.nexus.rinde.acceptance;
 import com.nexus.rinde.support.DashboardApi;
 import com.nexus.rinde.support.IncidentDouble;
 import com.nexus.rinde.support.RelativeDates;
+import com.nexus.rinde.support.SettlementDouble;
 import io.cucumber.java.es.Cuando;
 import io.cucumber.java.es.Dado;
 import java.util.UUID;
@@ -14,11 +15,17 @@ public class DashboardSteps {
   private final ScenarioContext context;
   private final DashboardApi api;
   private final IncidentDouble incidents;
+  private final SettlementDouble settlements;
 
-  public DashboardSteps(ScenarioContext context, MockMvc mockMvc, IncidentDouble incidents) {
+  public DashboardSteps(
+      ScenarioContext context,
+      MockMvc mockMvc,
+      IncidentDouble incidents,
+      SettlementDouble settlements) {
     this.context = context;
     this.api = new DashboardApi(mockMvc);
     this.incidents = incidents;
+    this.settlements = settlements;
   }
 
   @Cuando("el administrador consulta el resumen del viaje {string}")
@@ -77,5 +84,10 @@ public class DashboardSteps {
   @Dado("que el servicio de incidencias no responde")
   public void incidentServiceIsDown() {
     incidents.makeUnavailable();
+  }
+
+  @Dado("que hay {int} liquidación pendiente de cierre")
+  public void thereAreOpenSettlements(int count) {
+    settlements.setOpenCount(UUID.fromString(context.currentTenantId()), count);
   }
 }

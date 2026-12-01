@@ -4,6 +4,7 @@ import com.nexus.rinde.support.CapturedEvents;
 import com.nexus.rinde.support.ContextDoubles;
 import com.nexus.rinde.support.ExpenseDouble;
 import com.nexus.rinde.support.IncidentDouble;
+import com.nexus.rinde.support.SettlementDouble;
 import com.nexus.rinde.support.TestDatabase;
 import io.cucumber.java.Before;
 
@@ -18,18 +19,21 @@ public class Hooks {
   private final ContextDoubles contextDoubles;
   private final ExpenseDouble expenseDouble;
   private final IncidentDouble incidentDouble;
+  private final SettlementDouble settlementDouble;
 
   public Hooks(
       TestDatabase testDatabase,
       CapturedEvents capturedEvents,
       ContextDoubles contextDoubles,
       ExpenseDouble expenseDouble,
-      IncidentDouble incidentDouble) {
+      IncidentDouble incidentDouble,
+      SettlementDouble settlementDouble) {
     this.testDatabase = testDatabase;
     this.capturedEvents = capturedEvents;
     this.contextDoubles = contextDoubles;
     this.expenseDouble = expenseDouble;
     this.incidentDouble = incidentDouble;
+    this.settlementDouble = settlementDouble;
   }
 
   @Before
@@ -39,5 +43,6 @@ public class Hooks {
     contextDoubles.reset();
     expenseDouble.reset();
     incidentDouble.reset();
+    settlementDouble.reset();
   }
 }

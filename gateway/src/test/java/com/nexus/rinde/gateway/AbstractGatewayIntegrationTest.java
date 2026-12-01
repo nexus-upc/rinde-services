@@ -34,6 +34,7 @@ abstract class AbstractGatewayIntegrationTest {
   static final WireMockServer FLEET = new WireMockServer(wireMockConfig().dynamicPort());
   static final WireMockServer EXPENSE = new WireMockServer(wireMockConfig().dynamicPort());
   static final WireMockServer INCIDENT = new WireMockServer(wireMockConfig().dynamicPort());
+  static final WireMockServer SETTLEMENT = new WireMockServer(wireMockConfig().dynamicPort());
   static final WireMockServer SUBSCRIPTION = new WireMockServer(wireMockConfig().dynamicPort());
 
   static {
@@ -43,6 +44,7 @@ abstract class AbstractGatewayIntegrationTest {
     FLEET.start();
     EXPENSE.start();
     INCIDENT.start();
+    SETTLEMENT.start();
     SUBSCRIPTION.start();
   }
 
@@ -56,6 +58,7 @@ abstract class AbstractGatewayIntegrationTest {
     registry.add("FLEET_SERVICE_URL", () -> "http://localhost:" + FLEET.port());
     registry.add("EXPENSE_SERVICE_URL", () -> "http://localhost:" + EXPENSE.port());
     registry.add("INCIDENT_SERVICE_URL", () -> "http://localhost:" + INCIDENT.port());
+    registry.add("SETTLEMENT_SERVICE_URL", () -> "http://localhost:" + SETTLEMENT.port());
     registry.add("SUBSCRIPTION_SERVICE_URL", () -> "http://localhost:" + SUBSCRIPTION.port());
     registry.add("JWT_SECRET", () -> TEST_SECRET);
     registry.add("CORS_ALLOWED_ORIGINS", () -> ALLOWED_ORIGIN + "," + LANDING_ORIGIN);
@@ -69,6 +72,7 @@ abstract class AbstractGatewayIntegrationTest {
     FLEET.resetAll();
     EXPENSE.resetAll();
     INCIDENT.resetAll();
+    SETTLEMENT.resetAll();
     SUBSCRIPTION.resetAll();
   }
 

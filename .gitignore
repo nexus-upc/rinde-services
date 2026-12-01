@@ -27,3 +27,6 @@ logs/
 !.env.example
 !.env.demo-company.example
 
+# Documentos locales (no van al repo)
+*.pdf
+
