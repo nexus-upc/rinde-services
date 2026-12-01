@@ -5,13 +5,16 @@ import com.nexus.rinde.dashboard.domain.model.queries.GetFleetStatusQuery;
 import com.nexus.rinde.dashboard.domain.model.queries.GetOperationalMetricsQuery;
 import com.nexus.rinde.dashboard.domain.model.queries.GetTripSummaryQuery;
 import com.nexus.rinde.dashboard.domain.services.DashboardQueryService;
+import com.nexus.rinde.dashboard.interfaces.rest.resources.CategoryExpenseItem;
 import com.nexus.rinde.dashboard.interfaces.rest.resources.DashboardChartsResource;
-import com.nexus.rinde.dashboard.interfaces.rest.resources.FleetStatusResource;
 import com.nexus.rinde.dashboard.interfaces.rest.resources.FleetStatusResource.DriverSummary;
 import com.nexus.rinde.dashboard.interfaces.rest.resources.FleetStatusResource.VehicleSummary;
+import com.nexus.rinde.dashboard.interfaces.rest.resources.FleetStatusResource;
 import com.nexus.rinde.dashboard.interfaces.rest.resources.OpenIncidentItem;
 import com.nexus.rinde.dashboard.interfaces.rest.resources.OperationalMetricsResource;
+import com.nexus.rinde.dashboard.interfaces.rest.resources.TripStatusCountItem;
 import com.nexus.rinde.dashboard.interfaces.rest.resources.TripSummaryResource;
+import com.nexus.rinde.dashboard.interfaces.rest.resources.VehicleExpenseItem;
 import com.nexus.rinde.configuration.remote.RemoteServiceUnavailableException;
 import com.nexus.rinde.expense.interfaces.acl.ExpenseContextFacade;
 import com.nexus.rinde.expense.interfaces.acl.ExpenseSummary;
@@ -29,21 +32,26 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Implementación del servicio de consulta del dashboard operativo. */
 @Service
 public class DashboardQueryServiceImpl implements DashboardQueryService {
 
+  private static final String BASE_CURRENCY = "PEN";
+  private static final int MAX_VEHICLES = 10;
+  private static final List<String> EXPENSE_CATEGORIES =
+      List.of("FUEL", "TOLL", "FOOD", "LODGING", "MAINTENANCE", "OTHER");
+  private static final List<String> TRIP_STATUSES =
+      List.of("SCHEDULED", "ASSIGNED", "IN_ROUTE", "FINISHED", "SETTLED");
   private static final List<String> EXPENSE_STATUSES =
       List.of("REGISTERED", "PENDING_SUPPORT", "APPROVED", "OBSERVED");
 
@@ -315,8 +323,94 @@ public class DashboardQueryServiceImpl implements DashboardQueryService {
   }
 
   @Override
+  @Transactional(readOnly = true)
   public DashboardChartsResource handle(GetDashboardChartsQuery query) {
-    throw new ResponseStatusException(
-        HttpStatus.NOT_IMPLEMENTED, "Funcionalidad pendiente de implementar en S4-23.");
+    UUID tenantId = query.tenantId();
+    LocalDate to = query.to() != null ? query.to() : LocalDate.now(clock);
+    LocalDate from = query.from() != null ? query.from() : to.withDayOfMonth(1);
+    if (to.isBefore(from)) {
+      throw new BusinessRuleException("La fecha final no puede ser anterior a la inicial.");
+    }
+    List<String> unavailable = new ArrayList<>();
+
+    List<ExpenseSummary> expenses = List.of();
+    try {
+      expenses = expenseFacade.findByTenantId(tenantId);
+    } catch (RemoteServiceUnavailableException ex) {
+      unavailable.add("EXPENSE");
+    }
+    List<TripSummary> trips = List.of();
+    try {
+      trips = tripFacade.findByTenantId(tenantId);
+    } catch (RemoteServiceUnavailableException ex) {
+      unavailable.add("TRIP");
+    }
+    Map<UUID, String> plates = new HashMap<>();
+    try {
+      fleetFacade
+          .findVehiclesByTenantId(tenantId)
+          .forEach(v -> plates.put(v.id(), v.plateNumber()));
+    } catch (RemoteServiceUnavailableException ex) {
+      unavailable.add("FLEET");
+    }
+
+    // Solo gastos aprobados del periodo; las otras monedas se informan aparte y no se suman.
+    List<ExpenseSummary> approved =
+        expenses.stream()
+            .filter(e -> "APPROVED".equals(e.status()))
+            .filter(e -> e.expenseDate() != null)
+            .filter(e -> !e.expenseDate().isBefore(from) && !e.expenseDate().isAfter(to))
+            .toList();
+    List<ExpenseSummary> inPen =
+        approved.stream().filter(e -> BASE_CURRENCY.equals(e.currency())).toList();
+    List<String> excludedCurrencies =
+        approved.stream()
+            .map(ExpenseSummary::currency)
+            .filter(currency -> currency != null && !BASE_CURRENCY.equals(currency))
+            .distinct()
+            .sorted()
+            .toList();
+
+    Map<String, BigDecimal> byCategory = new LinkedHashMap<>();
+    EXPENSE_CATEGORIES.forEach(category -> byCategory.put(category, BigDecimal.ZERO));
+    inPen.forEach(e -> byCategory.merge(e.category(), e.amount(), BigDecimal::add));
+
+    Map<String, Integer> byStatus = new LinkedHashMap<>();
+    TRIP_STATUSES.forEach(status -> byStatus.put(status, 0));
+    trips.stream()
+        .filter(t -> t.departureDate() != null)
+        .filter(t -> !t.departureDate().isBefore(from) && !t.departureDate().isAfter(to))
+        .forEach(t -> byStatus.merge(t.status(), 1, Integer::sum));
+
+    Map<UUID, UUID> vehicleOfTrip = new HashMap<>();
+    trips.stream()
+        .filter(t -> t.vehicleId() != null)
+        .forEach(t -> vehicleOfTrip.put(t.id(), t.vehicleId()));
+    Map<UUID, BigDecimal> byVehicle = new HashMap<>();
+    inPen.stream()
+        .filter(e -> e.tripId() != null && vehicleOfTrip.containsKey(e.tripId()))
+        .forEach(e -> byVehicle.merge(vehicleOfTrip.get(e.tripId()), e.amount(), BigDecimal::add));
+
+    return new DashboardChartsResource(
+        from,
+        to,
+        BASE_CURRENCY,
+        excludedCurrencies,
+        byCategory.entrySet().stream()
+            .map(entry -> new CategoryExpenseItem(entry.getKey(), entry.getValue()))
+            .toList(),
+        byStatus.entrySet().stream()
+            .map(entry -> new TripStatusCountItem(entry.getKey(), entry.getValue()))
+            .toList(),
+        byVehicle.entrySet().stream()
+            .sorted(Map.Entry.<UUID, BigDecimal>comparingByValue().reversed())
+            .limit(MAX_VEHICLES)
+            .map(
+                entry ->
+                    new VehicleExpenseItem(
+                        entry.getKey(), plates.get(entry.getKey()), entry.getValue()))
+            .toList(),
+        !unavailable.isEmpty(),
+        List.copyOf(unavailable));
   }
 }
