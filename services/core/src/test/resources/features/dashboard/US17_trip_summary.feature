@@ -28,6 +28,15 @@ Característica: US17 Consultar resumen consolidado de un viaje
     Entonces la respuesta tiene código 200
     Y la respuesta incluye el campo "status" con el valor "FINISHED"
 
+  Escenario: El resumen junta los gastos por estado y lo que falta revisar
+    Dado que existe un gasto aprobado de "120.00" soles con fecha "HOY" en el viaje "viaje"
+    Cuando el administrador consulta el resumen del viaje "viaje"
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye en "expenseCountsByStatus" el campo "APPROVED" con el valor "1"
+    Y la respuesta incluye en "expenseCountsByStatus" el campo "REGISTERED" con el valor "0"
+    Y la respuesta incluye el campo "pendingReviewCount" con el valor "0"
+    Y la respuesta incluye el campo "partial" con el valor "false"
+
   Escenario: Viaje no encontrado devuelve 404
     Cuando el administrador consulta el resumen de un viaje inexistente
     Entonces la respuesta tiene código 404

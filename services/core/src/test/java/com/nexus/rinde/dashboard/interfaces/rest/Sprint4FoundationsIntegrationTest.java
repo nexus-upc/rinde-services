@@ -20,7 +20,7 @@ import org.springframework.http.MediaType;
 class Sprint4FoundationsIntegrationTest extends AbstractIntegrationTest {
 
   @Test
-  void dashboardChartsReturn501AndNotificationCenterAnswersAndEnforcesRoles() throws Exception {
+  void dashboardChartsAnswerAndNotificationCenterAnswersAndEnforcesRoles() throws Exception {
     UUID tenantId = UUID.randomUUID();
     String adminToken = tokens.issue(UUID.randomUUID(), tenantId, "ADMINISTRATOR", "admin@rinde.pe");
     String driverToken = tokens.issue(UUID.randomUUID(), tenantId, "DRIVER", "driver@rinde.pe");
@@ -29,8 +29,12 @@ class Sprint4FoundationsIntegrationTest extends AbstractIntegrationTest {
     // C9: Dashboard charts
     mockMvc
         .perform(get("/api/v1/dashboard/charts").header("Authorization", "Bearer " + adminToken))
-        .andExpect(status().isNotImplemented())
-        .andExpect(jsonPath("$.detail").value("Funcionalidad pendiente de implementar en S4-23."));
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.currency").value("PEN"))
+        .andExpect(jsonPath("$.expensesByCategory.length()").value(6))
+        .andExpect(jsonPath("$.tripsByStatus.length()").value(5))
+        .andExpect(jsonPath("$.expensesByVehicle").isEmpty())
+        .andExpect(jsonPath("$.partial").value(false));
     mockMvc
         .perform(get("/api/v1/dashboard/charts").header("Authorization", "Bearer " + driverToken))
         .andExpect(status().isForbidden());
@@ -189,5 +193,76 @@ class Sprint4FoundationsIntegrationTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.openIncidents.length()").value(0))
         .andExpect(jsonPath("$.partial").value(true))
         .andExpect(jsonPath("$.unavailableSources[0]").value("INCIDENT"));
+  }
+
+  @Test
+  void dashboardChartsAddApprovedPenExpensesByCategoryVehicleAndTripStatus() throws Exception {
+    UUID tenantId = UUID.randomUUID();
+    UUID truckA = UUID.randomUUID();
+    UUID truckB = UUID.randomUUID();
+    UUID driverId = UUID.randomUUID();
+    UUID tripA = UUID.randomUUID();
+    UUID tripB = UUID.randomUUID();
+    UUID tripOld = UUID.randomUUID();
+    LocalDate today = LocalDate.parse(RelativeDates.resolve("HOY"));
+    LocalDate from = today.minusDays(10);
+    contextDoubles.registerTenant(tenantId, "ops@rinde.pe");
+    contextDoubles.addVehicle(tenantId, truckA, "ABC-123", "Volvo", "FH");
+    contextDoubles.addVehicle(tenantId, truckB, "XYZ-987", "Scania", "R450");
+    contextDoubles.addDriver(tenantId, driverId, "Luis Quispe", "Q12345678", "A-IIIb");
+    contextDoubles.scheduleTrip(tenantId, tripA, "Lima", "Trujillo", "Carga", today);
+    contextDoubles.assignTrip(tripA, truckA, driverId);
+    contextDoubles.scheduleTrip(tenantId, tripB, "Lima", "Ica", "Carga", today.minusDays(2));
+    contextDoubles.assignTrip(tripB, truckB, driverId);
+    contextDoubles.scheduleTrip(tenantId, tripOld, "Lima", "Piura", "Carga", today.minusDays(60));
+    expenseDouble.addExpense(
+        tenantId, tripA, UUID.randomUUID(), "FUEL", new BigDecimal("300.00"), today, "APPROVED");
+    expenseDouble.addExpense(
+        tenantId, tripA, UUID.randomUUID(), "TOLL", new BigDecimal("40.00"), today, "APPROVED");
+    expenseDouble.addExpense(
+        tenantId, tripB, UUID.randomUUID(), "FUEL", new BigDecimal("120.00"), today, "APPROVED");
+    expenseDouble.addExpense(
+        tenantId, tripB, UUID.randomUUID(), "FOOD", new BigDecimal("50.00"), today, "REGISTERED");
+    expenseDouble.addExpense(
+        tenantId,
+        tripA,
+        UUID.randomUUID(),
+        "FUEL",
+        new BigDecimal("999.00"),
+        today.minusDays(40),
+        "APPROVED");
+    String opsToken =
+        tokens.issue(UUID.randomUUID(), tenantId, "OPERATIONS_MANAGER", "ops@rinde.pe");
+
+    mockMvc
+        .perform(
+            get("/api/v1/dashboard/charts")
+                .param("from", from.toString())
+                .param("to", today.toString())
+                .header("Authorization", "Bearer " + opsToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.from").value(from.toString()))
+        .andExpect(jsonPath("$.excludedCurrencies").isEmpty())
+        .andExpect(jsonPath("$.expensesByCategory[0].category").value("FUEL"))
+        .andExpect(jsonPath("$.expensesByCategory[0].total").value(420.00))
+        .andExpect(jsonPath("$.expensesByCategory[1].total").value(40.00))
+        .andExpect(jsonPath("$.expensesByCategory[2].total").value(0))
+        .andExpect(jsonPath("$.tripsByStatus[1].status").value("ASSIGNED"))
+        .andExpect(jsonPath("$.tripsByStatus[1].count").value(2))
+        .andExpect(jsonPath("$.tripsByStatus[0].count").value(0))
+        .andExpect(jsonPath("$.expensesByVehicle.length()").value(2))
+        .andExpect(jsonPath("$.expensesByVehicle[0].plateNumber").value("ABC-123"))
+        .andExpect(jsonPath("$.expensesByVehicle[0].total").value(340.00))
+        .andExpect(jsonPath("$.expensesByVehicle[1].plateNumber").value("XYZ-987"));
+
+    mockMvc
+        .perform(
+            get("/api/v1/dashboard/charts")
+                .param("from", today.toString())
+                .param("to", from.toString())
+                .header("Authorization", "Bearer " + opsToken))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.detail").value("La fecha final no puede ser anterior a la inicial."));
   }
 }
