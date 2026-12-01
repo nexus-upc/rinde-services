@@ -93,6 +93,27 @@ public class FleetApi {
     return perform(post("/api/v1/vehicles/" + vehicleId + "/maintenances"), token, body);
   }
 
+  public ResultActions createMaintenance(
+      String token,
+      String vehicleId,
+      String maintenanceType,
+      LocalDate executionDate,
+      Integer mileage,
+      BigDecimal cost,
+      LocalDate nextMaintenanceDate,
+      String notes)
+      throws Exception {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("vehicleId", vehicleId != null ? UUID.fromString(vehicleId) : null);
+    body.put("maintenanceType", maintenanceType);
+    body.put("executionDate", executionDate);
+    body.put("mileage", mileage);
+    body.put("cost", cost);
+    body.put("nextMaintenanceDate", nextMaintenanceDate);
+    body.put("notes", notes);
+    return perform(post("/api/v1/maintenances"), token, body);
+  }
+
   public ResultActions listMaintenanceAlerts(String token) throws Exception {
     return mockMvc.perform(authorized(get("/api/v1/maintenances/alerts"), token));
   }

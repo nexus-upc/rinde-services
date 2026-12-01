@@ -48,3 +48,24 @@ Característica: US08 Registrar la empresa y confirmar su correo
   Escenario: Confirmar el correo de una empresa que no existe
     Cuando confirmo el correo de una empresa que no existe usando el enlace "cualquiera"
     Entonces la respuesta tiene código 404
+
+  Escenario: El administrador actualiza los datos de contacto de su empresa sin alterar el RUC
+    Dado que existe una empresa verificada con RUC "20123456789" y administrador "ana@andes.pe"
+    Y que el administrador "ana@andes.pe" inició sesión
+    Cuando el administrador actualiza el perfil de su empresa con razón social "Transportes Andes del Perú SAC", teléfono "+51 999 888 777" y dirección "Av. Nicolás Arriola 1200, Lima"
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye el campo "tradeName" con el valor "Transportes Andes del Perú SAC"
+    Y la respuesta incluye el campo "phone" con el valor "+51 999 888 777"
+    Y la respuesta incluye el campo "address" con el valor "Av. Nicolás Arriola 1200, Lima"
+    Y la respuesta incluye el campo "ruc" con el valor "20123456789"
+
+  Escenario: Un conductor consulta el perfil de su empresa pero no puede editarlo
+    Dado que existe una empresa verificada con RUC "20123456789" y administrador "ana@andes.pe"
+    Y que el administrador "ana@andes.pe" inició sesión
+    Y que el administrador invitó a "Luis Quispe" con el correo "luis@andes.pe" y el rol "DRIVER"
+    Y que "luis@andes.pe" definió la contraseña "Clave-De-Luis-2026" con su enlace de invitación
+    Cuando "luis@andes.pe" consulta el perfil de la empresa actual
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye el campo "ruc" con el valor "20123456789"
+    Cuando "luis@andes.pe" intenta actualizar la razón social de la empresa a "Otra Empresa SAC"
+    Entonces la respuesta tiene código 403

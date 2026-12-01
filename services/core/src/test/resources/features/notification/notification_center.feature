@@ -22,7 +22,7 @@ Característica: Centro de notificaciones de la empresa
 
   Escenario: Filtrar las notificaciones por tipo y por no leídas
     Dado que se registró el gasto "gasto-1" por "PEN 40.00" en el viaje "Lima-Trujillo"
-    Y que se reportó la incidencia de tipo "ACCIDENTE" en el viaje "Lima-Trujillo"
+    Y que se reportó la incidencia de tipo "DELAY" en el viaje "Lima-Trujillo"
     Cuando el usuario "ana@andes.pe" consulta sus notificaciones de tipo "INCIDENT_REPORTED"
     Entonces la respuesta tiene código 200
     Y la lista de notificaciones tiene 1 elementos
@@ -43,7 +43,7 @@ Característica: Centro de notificaciones de la empresa
 
   Escenario: Marcar todas las notificaciones como leídas
     Dado que se registró el gasto "gasto-1" por "PEN 40.00" en el viaje "Lima-Trujillo"
-    Y que se reportó la incidencia de tipo "ACCIDENTE" en el viaje "Lima-Trujillo"
+    Y que se reportó la incidencia de tipo "DELAY" en el viaje "Lima-Trujillo"
     Cuando el usuario "ana@andes.pe" marca todas las notificaciones como leídas
     Entonces la respuesta tiene código 204
     Cuando el usuario "ana@andes.pe" consulta el contador de no leídas

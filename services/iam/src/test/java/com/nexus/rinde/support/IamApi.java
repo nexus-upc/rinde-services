@@ -78,6 +78,27 @@ public class IamApi {
     return mockMvc.perform(authorized(get("/api/v1/users/me"), accessToken));
   }
 
+  public ResultActions updateCurrentUser(String accessToken, String fullName) throws Exception {
+    return perform(patch("/api/v1/users/me"), accessToken, Map.of("fullName", fullName));
+  }
+
+  public ResultActions changeCurrentUserPassword(
+      String accessToken, String currentPassword, String newPassword) throws Exception {
+    return perform(
+        post("/api/v1/users/me/password"),
+        accessToken,
+        Map.of("currentPassword", currentPassword, "newPassword", newPassword));
+  }
+
+  public ResultActions currentTenant(String accessToken) throws Exception {
+    return mockMvc.perform(authorized(get("/api/v1/tenants/current"), accessToken));
+  }
+
+  public ResultActions updateCurrentTenant(String accessToken, Map<String, Object> body)
+      throws Exception {
+    return perform(patch("/api/v1/tenants/current"), accessToken, body);
+  }
+
   public ResultActions inviteUser(String accessToken, String fullName, String email, String role)
       throws Exception {
     return perform(

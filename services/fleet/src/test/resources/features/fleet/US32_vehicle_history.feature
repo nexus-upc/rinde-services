@@ -44,3 +44,16 @@ Característica: US32 Ficha e historial consolidado del vehículo
     Cuando el administrador "otro@otra.pe" consulta el historial del vehículo "camion"
     Entonces la respuesta tiene código 404
     Y el mensaje de error es "El vehículo no existe."
+
+  Escenario: Consultar la ficha técnica de un vehículo de la empresa
+    Cuando el administrador consulta la ficha del vehículo "camion"
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye el campo "plateNumber" con el valor "ABC-123"
+    Y la respuesta incluye el campo "brand" con el valor "Volvo"
+
+  Escenario: Un usuario de otra empresa no puede consultar la ficha de una unidad ajena
+    Dado que existe una empresa verificada con RUC "20987654321" y administrador "otro@otra.pe"
+    Y que el administrador "otro@otra.pe" inició sesión
+    Cuando el administrador "otro@otra.pe" consulta la ficha del vehículo "camion"
+    Entonces la respuesta tiene código 404
+    Y el mensaje de error es "El vehículo no existe."

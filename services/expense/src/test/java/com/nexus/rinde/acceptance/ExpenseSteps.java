@@ -271,6 +271,61 @@ public class ExpenseSteps {
     openEvidence(email, lastExpenseId());
   }
 
+  @Cuando("el usuario {string} abre el comprobante del último gasto registrado")
+  public void namedUserOpensEvidence(String email) throws Exception {
+    openEvidence(email, lastExpenseId());
+  }
+
+  @Cuando("el conductor sube el comprobante {string} al gasto {string}")
+  public void driverUploadsEvidenceToNamedExpense(String fileName, String expenseName)
+      throws Exception {
+    uploadTo(context.accessTokenOf(DRIVER), context.expenseIdOf(expenseName), fileName, null);
+  }
+
+  @Cuando("el usuario {string} consulta los gastos del viaje {string}")
+  public void namedUserQueriesTripExpenses(String email, String tripName) throws Exception {
+    context.record(api.listByTrip(context.accessTokenOf(email), context.tripIdOf(tripName)));
+  }
+
+  @Cuando("una persona sin token consulta los gastos del viaje {string}")
+  public void unauthenticatedQueriesTripExpenses(String tripName) throws Exception {
+    context.record(api.listByTrip(null, context.tripIdOf(tripName)));
+  }
+
+  @Cuando("el usuario {string} consulta el detalle de un gasto inexistente")
+  public void userQueriesUnknownExpenseDetail(String email) throws Exception {
+    context.record(api.detail(context.accessTokenOf(email), UUID.randomUUID().toString()));
+  }
+
+  @Y("en la lista de gastos el gasto {string} figura con estado {string}")
+  public void tripExpenseListHasStatus(String expenseName, String expectedStatus) throws Exception {
+    String targetId = context.expenseIdOf(expenseName);
+    JsonNode found = null;
+    for (JsonNode item : context.body()) {
+      if (targetId.equals(item.get("id").asText())) {
+        found = item;
+        break;
+      }
+    }
+    assertThat(found).isNotNull();
+    assertThat(found.get("status").asText()).isEqualTo(expectedStatus);
+  }
+
+  @Cuando("el usuario {string} aprueba el gasto {string}")
+  public void namedUserApprovesExpense(String email, String expenseName) throws Exception {
+    context.record(
+        api.updateStatus(
+            context.accessTokenOf(email), context.expenseIdOf(expenseName), "APPROVED", null));
+  }
+
+  @Cuando("el usuario {string} observa el gasto {string} con el motivo {string}")
+  public void namedUserObservesExpense(String email, String expenseName, String reason)
+      throws Exception {
+    context.record(
+        api.updateStatus(
+            context.accessTokenOf(email), context.expenseIdOf(expenseName), "OBSERVED", reason));
+  }
+
   @Y("la respuesta tiene el tipo de contenido {string}")
   public void responseHasContentType(String expected) {
     assertThat(context.lastContentType()).isEqualTo(expected);
@@ -613,10 +668,14 @@ public class ExpenseSteps {
   /** Sube el comprobante y graba la respuesta. Con size, el archivo tiene ese tamaño exacto. */
   private void uploadTo(String token, String expenseId, String fileName, Integer size)
       throws Exception {
-    byte[] content =
-        size == null
-            ? EvidenceFiles.contentOf(fileName)
-            : EvidenceFiles.sized(fileName, size);
+    byte[] content;
+    if (size == null) {
+      content = EvidenceFiles.contentOf(fileName);
+    } else if (size == 0) {
+      content = new byte[0];
+    } else {
+      content = EvidenceFiles.sized(fileName, size);
+    }
     context.record(api.uploadEvidence(token, expenseId, fileName, content));
   }
 

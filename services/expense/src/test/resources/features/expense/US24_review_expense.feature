@@ -116,3 +116,27 @@ Característica: US24 Revisar y aprobar los gastos de un viaje
       | from      | 20-11-2026           | La fecha de inicio debe tener el formato AAAA-MM-DD.  |
       | to        | fecha-invalida       | La fecha de fin debe tener el formato AAAA-MM-DD.     |
       | status    | REGISTERED,INVALIDO  | El parámetro status contiene un estado de gasto inválido. |
+
+  Escenario: El responsable de operaciones aprueba y observa gastos del viaje
+    Dado que el administrador invitó a "Óscar Pérez" con el correo "ops@andes.pe" y el rol "OPERATIONS_MANAGER"
+    Y que "ops@andes.pe" definió la contraseña "Clave-De-Ops-2026" con su enlace de invitación
+    Y que el conductor "luis@andes.pe" registró el gasto "peaje-ruta" de tipo "TOLL" por el monto "32.00" en fecha "HOY+5" sin evidencia y clave "KEY-US24-09" en el viaje "viaje"
+    Cuando el usuario "ops@andes.pe" aprueba el gasto "combustible"
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye el campo "status" con el valor "APPROVED"
+    Cuando el usuario "ops@andes.pe" observa el gasto "peaje-ruta" con el motivo "Falta adjuntar el ticket del peaje"
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye el campo "status" con el valor "OBSERVED"
+    Y la respuesta incluye el campo "observationReason" con el valor "Falta adjuntar el ticket del peaje"
+    Y se publica el evento "ExpenseObserved" para "luis@andes.pe"
+
+  Escenario: Aprobar un gasto previamente observado tras reemplazar su comprobante
+    Cuando el administrador observa el gasto "combustible" con el motivo "Foto ilegible"
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye el campo "status" con el valor "OBSERVED"
+    Cuando el conductor sube el comprobante "factura-nitida.png" al gasto "combustible"
+    Entonces la respuesta tiene código 201
+    Y la respuesta incluye el campo anidado "evidence.fileName" con el valor "factura-nitida.png"
+    Cuando el administrador aprueba el gasto "combustible"
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye el campo "status" con el valor "APPROVED"

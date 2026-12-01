@@ -9,7 +9,9 @@ import static org.mockito.Mockito.when;
 
 import com.nexus.rinde.iam.application.internal.TokenValidityProperties;
 import com.nexus.rinde.iam.domain.model.aggregates.User;
+import com.nexus.rinde.iam.domain.model.commands.ChangeCurrentUserPasswordCommand;
 import com.nexus.rinde.iam.domain.model.commands.InviteUserCommand;
+import com.nexus.rinde.iam.domain.model.commands.UpdateCurrentUserProfileCommand;
 import com.nexus.rinde.iam.domain.model.commands.UpdateUserCommand;
 import com.nexus.rinde.iam.domain.model.events.UserInvited;
 import com.nexus.rinde.iam.domain.model.valueobjects.Email;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
 class UserCommandServiceImplTest {
@@ -42,6 +45,7 @@ class UserCommandServiceImplTest {
   private static final Instant NOW = Instant.parse("2026-10-06T10:00:00Z");
 
   @Mock private UserRepository userRepository;
+  @Mock private PasswordEncoder passwordEncoder;
 
   private UserCommandServiceImpl service;
   private final TenantId tenantId = new TenantId(UUID.randomUUID());
@@ -51,6 +55,7 @@ class UserCommandServiceImplTest {
     service =
         new UserCommandServiceImpl(
             userRepository,
+            passwordEncoder,
             new TokenValidityProperties(48, 1, 48),
             Clock.fixed(NOW, ZoneOffset.UTC));
   }
@@ -183,5 +188,58 @@ class UserCommandServiceImplTest {
                 service.handle(
                     new UpdateUserCommand(tenantId, user.getUserId(), Role.DRIVER, false)))
         .isInstanceOf(BusinessRuleException.class);
+  }
+
+  @Test
+  void updatesCurrentUserFullName() {
+    User user = activeUser(tenantId, "ana@andes.pe");
+    when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+    when(userRepository.save(user)).thenReturn(user);
+
+    User updated =
+        service.handle(
+            new UpdateCurrentUserProfileCommand(tenantId, user.getUserId(), "Ana Torres Vega"));
+
+    assertThat(updated.getFullName()).isEqualTo("Ana Torres Vega");
+  }
+
+  @Test
+  void changesCurrentUserPasswordWhenCurrentMatchesAndNewDiffers() {
+    User user = activeUser(tenantId, "ana@andes.pe");
+    when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+    when(passwordEncoder.matches("Clave-Actual-2026", "h")).thenReturn(true);
+    when(passwordEncoder.matches("Clave-Nueva-2026", "h")).thenReturn(false);
+    when(passwordEncoder.encode("Clave-Nueva-2026")).thenReturn("$2a$10$newHash");
+
+    service.handle(
+        new ChangeCurrentUserPasswordCommand(
+            tenantId, user.getUserId(), "Clave-Actual-2026", "Clave-Nueva-2026"));
+
+    assertThat(user.getPasswordHash()).isEqualTo(new PasswordHash("$2a$10$newHash"));
+    verify(userRepository).save(user);
+  }
+
+  @Test
+  void rejectsPasswordChangeWithWrongCurrentOrIdenticalNewPassword() {
+    User user = activeUser(tenantId, "ana@andes.pe");
+    when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+    when(passwordEncoder.matches("Clave-Incorrecta", "h")).thenReturn(false);
+
+    assertThatThrownBy(
+            () ->
+                service.handle(
+                    new ChangeCurrentUserPasswordCommand(
+                        tenantId, user.getUserId(), "Clave-Incorrecta", "Clave-Nueva-2026")))
+        .isInstanceOf(BusinessRuleException.class)
+        .hasMessage("La contraseña actual no es correcta.");
+
+    when(passwordEncoder.matches("Clave-Actual-2026", "h")).thenReturn(true);
+    assertThatThrownBy(
+            () ->
+                service.handle(
+                    new ChangeCurrentUserPasswordCommand(
+                        tenantId, user.getUserId(), "Clave-Actual-2026", "Clave-Actual-2026")))
+        .isInstanceOf(BusinessRuleException.class)
+        .hasMessage("La nueva contraseña debe ser distinta de la actual.");
   }
 }

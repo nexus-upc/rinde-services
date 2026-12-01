@@ -3,6 +3,7 @@ package com.nexus.rinde.acceptance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nexus.rinde.expense.domain.model.events.ExpenseObserved;
+import com.nexus.rinde.expense.domain.model.events.ExpenseRegistered;
 import com.nexus.rinde.shared.domain.model.events.IntegrationEvent;
 import com.nexus.rinde.support.CapturedEvents;
 import io.cucumber.java.es.Entonces;
@@ -57,9 +58,21 @@ public class CommonSteps {
         .noneSatisfy(event -> assertThat(event.type()).isEqualTo(type));
   }
 
+  @Y("se publicaron {int} eventos {string}")
+  public void countEventsOfType(int expectedCount, String type) {
+    long count =
+        capturedEvents.all(IntegrationEvent.class).stream()
+            .filter(event -> event.type().equals(type))
+            .count();
+    assertThat(count).isEqualTo(expectedCount);
+  }
+
   private String emailOf(IntegrationEvent event) {
     if (event instanceof ExpenseObserved observed) {
       return context.emailOfUserId(observed.driverId().toString());
+    }
+    if (event instanceof ExpenseRegistered registered) {
+      return context.emailOfUserId(registered.driverId().toString());
     }
     throw new IllegalArgumentException("Evento sin correo: " + event.type());
   }

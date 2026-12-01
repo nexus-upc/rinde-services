@@ -114,3 +114,25 @@ Característica: US22 Sincronizar gastos registrados sin conexión (Offline Sync
     Cuando el usuario "ops@andes.pe" intenta sincronizar un lote de gastos para el viaje "viaje"
     Entonces la respuesta tiene código 403
     Y el mensaje de error es "No tiene permisos para realizar esta operación."
+
+  Escenario: Lote con un gasto de un viaje ya liquidado rechaza solo ese ítem con TRIP_SETTLED
+    Dado que existe el vehículo "camión norte"
+    Y que el administrador programa el viaje "viaje-liquidado" de "Lima" a "Piura" con carga "Granos" y salida "HOY+3"
+    Y que el administrador asigna el viaje "viaje-liquidado" al vehículo "camión norte" y al conductor "luis@andes.pe"
+    Y que el conductor "luis@andes.pe" inicia el viaje "viaje-liquidado"
+    Y que el conductor "luis@andes.pe" finaliza el viaje "viaje-liquidado"
+    Y que la liquidación del viaje "viaje-liquidado" de la empresa con RUC "20123456789" fue cerrada
+    Cuando el conductor "luis@andes.pe" sincroniza un lote con un gasto para el viaje "viaje" y otro para el viaje "viaje-liquidado"
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye el campo "synchronizedCount" con el valor "1"
+    Y la respuesta incluye el campo "rejectedCount" con el valor "1"
+    Y el elemento 0 de rechazados tiene el campo "code" con el valor "TRIP_SETTLED"
+    Y el elemento 0 de rechazados tiene el campo "reason" con el valor "El viaje ya fue liquidado."
+
+  Escenario: Sincronizar publica ExpenseRegistered solo en la primera entrega y no al reenviar el lote
+    Cuando el conductor sincroniza el lote con las claves "KEY-EVT-1" y "KEY-EVT-2" para el viaje "viaje"
+    Entonces la respuesta tiene código 200
+    Y se publicaron 2 eventos "ExpenseRegistered"
+    Cuando el conductor sincroniza el lote con las claves "KEY-EVT-1" y "KEY-EVT-2" para el viaje "viaje"
+    Entonces la respuesta tiene código 200
+    Y se publicaron 2 eventos "ExpenseRegistered"

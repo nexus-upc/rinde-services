@@ -223,4 +223,24 @@ class UserTest {
     assertThatThrownBy(() -> new User(tenantId, "Nombre", email, null))
         .isInstanceOf(BusinessRuleException.class);
   }
+
+  @Test
+  void updateProfileAndChangePasswordEnforceActiveUserAndBounds() {
+    User user = activeUser();
+    PasswordHash nextHash = new PasswordHash("$2a$10$next");
+
+    user.updateProfile("  Ana Torres Vega  ");
+    user.changePassword(nextHash);
+
+    assertThat(user.getFullName()).isEqualTo("Ana Torres Vega");
+    assertThat(user.getPasswordHash()).isEqualTo(nextHash);
+
+    assertThatThrownBy(() -> user.updateProfile("   ")).isInstanceOf(BusinessRuleException.class);
+    assertThatThrownBy(() -> user.updateProfile("x".repeat(151)))
+        .isInstanceOf(BusinessRuleException.class);
+
+    User invited = invitedUser();
+    assertThatThrownBy(() -> invited.changePassword(nextHash))
+        .isInstanceOf(BusinessRuleException.class);
+  }
 }

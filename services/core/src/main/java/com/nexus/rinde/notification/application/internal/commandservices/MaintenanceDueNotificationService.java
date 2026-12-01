@@ -36,7 +36,7 @@ public class MaintenanceDueNotificationService {
             + " tiene un mantenimiento "
             + state
             + ". Fecha límite: "
-            + event.nextMaintenanceDate()
+            + formatDate(event.nextMaintenanceDate())
             + ". Programa la revisión desde el módulo de flota de RINDE.";
     emailOutbox.queueOnce(event.eventId(), event.tenantId(), subject, body);
     notificationRecorder.recordOnce(
@@ -50,9 +50,14 @@ public class MaintenanceDueNotificationService {
                 + " tiene un mantenimiento "
                 + state
                 + ". Fecha límite: "
-                + event.nextMaintenanceDate()
+                + formatDate(event.nextMaintenanceDate())
                 + ".",
             "/fleet?vehicleId=" + event.vehicleId(),
             event.occurredAt()));
+  }
+
+  /** Fecha en formato peruano dd/MM/yyyy para los avisos. */
+  private static String formatDate(java.time.LocalDate date) {
+    return date == null ? "sin fecha" : date.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
   }
 }
