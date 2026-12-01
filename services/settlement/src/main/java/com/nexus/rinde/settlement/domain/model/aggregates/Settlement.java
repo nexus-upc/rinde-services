@@ -1,20 +1,27 @@
 package com.nexus.rinde.settlement.domain.model.aggregates;
 
 import com.nexus.rinde.settlement.domain.model.valueobjects.ApprovedExpense;
+import com.nexus.rinde.settlement.domain.model.valueobjects.ClosedExpense;
 import com.nexus.rinde.settlement.domain.model.valueobjects.SettlementStatus;
 import com.nexus.rinde.settlement.interfaces.acl.SettlementClosed;
 import com.nexus.rinde.shared.domain.exceptions.BusinessRuleException;
 import com.nexus.rinde.shared.domain.exceptions.ConflictException;
 import com.nexus.rinde.shared.domain.model.aggregates.AuditableAbstractAggregateRoot;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -68,6 +75,18 @@ public class Settlement extends AuditableAbstractAggregateRoot {
   @Column(name = "closed_at")
   private Instant closedAt;
 
+  // Evita que dos operaciones guarden a la vez una versión desactualizada.
+  @Version
+  @Column(name = "version", nullable = false)
+  private Long version;
+
+  @ElementCollection(fetch = FetchType.EAGER)
+  @CollectionTable(
+      schema = "settlement",
+      name = "settlement_closed_expenses",
+      joinColumns = @JoinColumn(name = "settlement_id"))
+  private List<ClosedExpense> closedExpenses = new ArrayList<>();
+
   protected Settlement() {}
 
   /** Crea una liquidación abierta al finalizar el viaje. */
@@ -117,6 +136,9 @@ public class Settlement extends AuditableAbstractAggregateRoot {
           "No se puede cerrar la liquidación mientras haya gastos sin revisar. Apruébelos u obsérvelos primero.");
     }
     recalculate(approvedExpenses);
+    // Instantánea de los gastos incluidos: no cambia aunque luego llegue otro gasto.
+    approvedExpenses.forEach(
+        expense -> closedExpenses.add(ClosedExpense.from(expense, expenseTotalCurrency)));
     this.status = SettlementStatus.CLOSED;
     this.closedBy = closedBy;
     this.closedAt = now != null ? now : Instant.now();
@@ -177,5 +199,13 @@ public class Settlement extends AuditableAbstractAggregateRoot {
 
   public Instant getClosedAt() {
     return closedAt;
+  }
+
+  public List<ClosedExpense> getClosedExpenses() {
+    return List.copyOf(closedExpenses);
+  }
+
+  public boolean isClosed() {
+    return status == SettlementStatus.CLOSED;
   }
 }

@@ -4,11 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.rinde.settlement.interfaces.acl.SettlementClosed;
+import com.nexus.rinde.support.CapturedEvents;
 import com.nexus.rinde.support.SettlementApi;
+import io.cucumber.java.es.Entonces;
 import io.cucumber.java.es.Cuando;
 import io.cucumber.java.es.Dado;
 import io.cucumber.java.es.Y;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.UUID;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -17,10 +28,57 @@ public class SettlementSteps {
 
   private final ScenarioContext context;
   private final SettlementApi api;
+  private final CapturedEvents capturedEvents;
+  private final List<Integer> concurrentStatuses = new CopyOnWriteArrayList<>();
 
-  public SettlementSteps(ScenarioContext context, MockMvc mockMvc, ObjectMapper objectMapper) {
+  public SettlementSteps(
+      ScenarioContext context,
+      MockMvc mockMvc,
+      ObjectMapper objectMapper,
+      CapturedEvents capturedEvents) {
     this.context = context;
     this.api = new SettlementApi(mockMvc, objectMapper);
+    this.capturedEvents = capturedEvents;
+  }
+
+  @Cuando("dos administradores cierran la liquidación {string} al mismo tiempo")
+  public void twoAdministratorsCloseAtTheSameTime(String settlementName) throws Exception {
+    String settlementId = context.settlementIdOf(settlementName);
+    String token = context.currentAdministratorToken();
+    CountDownLatch start = new CountDownLatch(1);
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      List<Future<Integer>> results = new ArrayList<>();
+      for (int i = 0; i < 2; i++) {
+        results.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  return api.close(token, settlementId).andReturn().getResponse().getStatus();
+                }));
+      }
+      start.countDown();
+      for (Future<Integer> result : results) {
+        concurrentStatuses.add(result.get(30, TimeUnit.SECONDS));
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  @Entonces("un cierre responde 200 y el otro 409")
+  public void oneCloseSucceedsAndTheOtherConflicts() {
+    assertThat(concurrentStatuses).containsExactlyInAnyOrder(200, 409);
+  }
+
+  @Y("se publica un solo evento SettlementClosed")
+  public void onlyOneSettlementClosedEventIsPublished() {
+    assertThat(capturedEvents.all(SettlementClosed.class)).hasSize(1);
+  }
+
+  @Y("la respuesta incluye {int} gastos cerrados en la liquidación")
+  public void responseIncludesClosedExpenses(int count) throws Exception {
+    assertThat(context.body().get("closedExpenses")).hasSize(count);
   }
 
   @Dado("que existe la liquidación {string} del viaje {string}")

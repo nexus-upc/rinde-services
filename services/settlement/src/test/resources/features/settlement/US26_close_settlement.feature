@@ -63,3 +63,27 @@ Característica: US26 Cerrar la liquidación de un viaje
     Cuando el administrador cierra la liquidación "liq"
     Entonces la respuesta tiene código 404
     Y el mensaje de error es "La liquidación no existe."
+
+  Escenario: Dos cierres al mismo tiempo dejan una sola liquidación cerrada
+    Dado que el conductor registró un gasto "combustible" de tipo "FUEL" por el monto "80.00" con clave "KEY-CARRERA-2026" en el viaje "viaje"
+    Y que el administrador "ana@andes.pe" aprobó el gasto "combustible"
+    Cuando dos administradores cierran la liquidación "liq" al mismo tiempo
+    Entonces un cierre responde 200 y el otro 409
+    Y se publica un solo evento SettlementClosed
+    Cuando el administrador consulta la liquidación "liq"
+    Entonces la respuesta incluye el campo "status" con el valor "CLOSED"
+    Y la respuesta incluye 1 gastos cerrados en la liquidación
+
+  Escenario: Un gasto aprobado después del cierre no cambia la liquidación cerrada
+    Dado que el conductor registró un gasto "propio" de tipo "FUEL" por el monto "50.00" con clave "KEY-ANTES-CIERRE" en el viaje "viaje"
+    Y que el administrador "ana@andes.pe" aprobó el gasto "propio"
+    Y que el administrador cerró la liquidación "liq"
+    Y que el conductor registró un gasto "tardío" de tipo "TOLL" por el monto "30.00" con clave "KEY-DESPUES-CIERRE" en el viaje "viaje"
+    Y que el administrador "ana@andes.pe" aprobó el gasto "tardío"
+    Cuando el administrador consulta la liquidación "liq"
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye el campo "expenseTotalAmount" con el valor "50.0"
+    Y la respuesta incluye 1 gastos cerrados en la liquidación
+    Cuando el administrador recalcula la liquidación "liq"
+    Entonces la respuesta tiene código 409
+    Y el mensaje de error es "La liquidación ya fue cerrada."
