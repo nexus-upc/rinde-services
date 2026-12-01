@@ -13,6 +13,7 @@ import com.nexus.rinde.iam.domain.model.aggregates.User;
 import com.nexus.rinde.iam.domain.model.commands.ReactivateTenantCommand;
 import com.nexus.rinde.iam.domain.model.commands.RegisterTenantCommand;
 import com.nexus.rinde.iam.domain.model.commands.RestrictTenantCommand;
+import com.nexus.rinde.iam.domain.model.commands.UpdateCurrentTenantProfileCommand;
 import com.nexus.rinde.iam.domain.model.commands.VerifyTenantCommand;
 import com.nexus.rinde.iam.domain.model.events.TenantRegistered;
 import com.nexus.rinde.iam.domain.model.valueobjects.AccessToken;
@@ -253,5 +254,25 @@ class TenantCommandServiceImplTest {
 
     assertThatThrownBy(() -> service.handle(new RestrictTenantCommand(unknown)))
         .isInstanceOf(ResourceNotFoundException.class);
+  }
+
+  @Test
+  void updatesCurrentTenantProfileFields() {
+    Tenant tenant = activeTenant();
+    when(tenantRepository.findById(tenant.getId())).thenReturn(Optional.of(tenant));
+    when(tenantRepository.save(tenant)).thenReturn(tenant);
+
+    Tenant updated =
+        service.handle(
+            new UpdateCurrentTenantProfileCommand(
+                tenant.getTenantId(),
+                "Transportes Andes del Perú SAC",
+                "+51 999 888 777",
+                "Av. Nicolás Arriola 1200, Lima"));
+
+    assertThat(updated.getTradeName()).isEqualTo("Transportes Andes del Perú SAC");
+    assertThat(updated.getPhone()).isEqualTo("+51 999 888 777");
+    assertThat(updated.getAddress()).isEqualTo("Av. Nicolás Arriola 1200, Lima");
+    verify(tenantRepository).save(tenant);
   }
 }

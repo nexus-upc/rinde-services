@@ -27,11 +27,9 @@ import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Registra empresas, confirma su correo y aplica las restricciones que llegan desde la suscripción.
@@ -61,9 +59,11 @@ public class TenantCommandServiceImpl implements TenantCommandService {
   }
 
   @Override
+  @Transactional
   public Tenant handle(UpdateCurrentTenantProfileCommand command) {
-    throw new ResponseStatusException(
-        HttpStatus.NOT_IMPLEMENTED, "Funcionalidad pendiente de implementar en S4-28.");
+    Tenant tenant = findTenant(command.tenantId());
+    tenant.updateProfile(command.tradeName(), command.phone(), command.address());
+    return tenantRepository.save(tenant);
   }
 
   /**

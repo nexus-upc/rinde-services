@@ -64,3 +64,24 @@ Característica: US11 Gestionar los usuarios de la empresa
     Cuando el administrador cambia el rol de un usuario inexistente a "OPERATIONS_MANAGER"
     Entonces la respuesta tiene código 404
     Y el mensaje de error es "El usuario no existe."
+
+  Escenario: Actualizar el nombre completo del usuario autenticado
+    Cuando el usuario "ana@andes.pe" actualiza su nombre completo a "Ana Torres Vega"
+    Entonces la respuesta tiene código 200
+    Y la respuesta incluye el campo "fullName" con el valor "Ana Torres Vega"
+
+  Escenario: Cambiar la contraseña del usuario autenticado e iniciar sesión con la nueva clave
+    Cuando el usuario "ana@andes.pe" cambia su contraseña actual "Clave-Segura-2026" por "Clave-Nueva-2026"
+    Entonces la respuesta tiene código 204
+    Y "ana@andes.pe" puede iniciar sesión con la contraseña "Clave-Nueva-2026"
+    Y "ana@andes.pe" no puede iniciar sesión con la contraseña "Clave-Segura-2026"
+
+  Escenario: Rechazar el cambio de contraseña cuando la clave actual no es correcta
+    Cuando el usuario "ana@andes.pe" cambia su contraseña actual "Clave-Equivocada-99" por "Clave-Nueva-2026"
+    Entonces la respuesta tiene código 400
+    Y el mensaje de error es "La contraseña actual no es correcta."
+
+  Escenario: Rechazar el cambio de contraseña cuando la nueva clave coincide con la actual
+    Cuando el usuario "ana@andes.pe" cambia su contraseña actual "Clave-Segura-2026" por "Clave-Segura-2026"
+    Entonces la respuesta tiene código 400
+    Y el mensaje de error es "La nueva contraseña debe ser distinta de la actual."
