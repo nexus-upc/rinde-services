@@ -64,3 +64,14 @@ Si la empresa o las cuentas aún no están verificadas/activas y el buzón de de
 ```powershell
 pwsh -File tests/scripts/seed-demo.Tests.ps1
 ```
+
+## `demo-map.ps1`
+
+Prepara la demostración del mapa de camiones (US46 y US47) sobre la empresa que crea `seed-demo.ps1`. Agrega el conductor de las claves `DEMO_DRIVER3_*` y la unidad RIN-104, deja en ruta Lima a Trujillo, Lima a Arequipa y Lima a Chiclayo y envía cada 10 segundos la ubicación de cada camión con la cuenta de su conductor, siguiendo el recorrido por carretera de `scripts/demo-routes/`.
+
+```powershell
+pwsh -File scripts/demo-map.ps1 -GatewayUrl https://<gateway> -SetupOnly
+pwsh -File scripts/demo-map.ps1 -GatewayUrl https://<gateway> -DurationMinutes 180
+```
+
+Con `-SetupOnly` solo prepara los datos y deja cada camión en su punto de partida. Sin ese parámetro mueve los camiones durante los minutos indicados; al terminar se quedan en su último punto. Se detiene con Ctrl+C. Necesita el buzón de demostración activo para aceptar la invitación del tercer conductor.
