@@ -137,6 +137,7 @@ public class TripsController {
   })
   public TripAssignmentResponseResource assign(
       @PathVariable UUID id, @Valid @RequestBody AssignTripResource resource) {
+    TenantContext.requireUnrestrictedTenant();
     AssignTripCommand command =
         AssignTripCommandFromResourceAssembler.toCommand(
             TenantContext.tenantId(), id, TenantContext.userId(), resource);

@@ -86,6 +86,7 @@ public class MaintenancesController {
   })
   public ResponseEntity<MaintenanceResource> create(
       @Valid @RequestBody RecordMaintenanceResource resource) {
+    TenantContext.requireUnrestrictedTenant();
     RecordMaintenanceCommand command =
         MaintenanceResourceAssembler.toCommand(TenantContext.tenantId(), null, resource);
     Maintenance maintenance = maintenanceCommandService.handle(command);

@@ -94,6 +94,7 @@ public class DriversController {
                 schema = @Schema(implementation = ProblemDetail.class)))
   })
   public ResponseEntity<DriverResource> create(@Valid @RequestBody CreateDriverResource resource) {
+    TenantContext.requireUnrestrictedTenant();
     RegisterDriverCommand command =
         DriverCommandAssembler.toCommand(TenantContext.tenantId(), resource);
     Driver driver = driverCommandService.handle(command);

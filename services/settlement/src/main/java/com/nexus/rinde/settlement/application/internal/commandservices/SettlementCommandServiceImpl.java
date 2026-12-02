@@ -86,7 +86,7 @@ public class SettlementCommandServiceImpl implements SettlementCommandService {
   @Override
   @Transactional
   public SettlementRecalculation handle(RecalculateSettlementCommand command) {
-    Settlement settlement = loadSettlement(command.settlementId(), command.tenantId());
+    Settlement settlement = lockSettlement(command.settlementId(), command.tenantId());
     TripExpenseReview review =
         externalExpenseService.reviewByTripId(command.tenantId(), settlement.getTripId());
     settlement.recalculate(review.approved());
@@ -97,7 +97,10 @@ public class SettlementCommandServiceImpl implements SettlementCommandService {
   @Override
   @Transactional
   public Settlement handle(CloseSettlementCommand command) {
-    Settlement settlement = loadSettlement(command.settlementId(), command.tenantId());
+    Settlement settlement = lockSettlement(command.settlementId(), command.tenantId());
+    if (settlement.isClosed()) {
+      throw new ConflictException("La liquidación ya fue cerrada.");
+    }
     TripExpenseReview review =
         externalExpenseService.reviewByTripId(command.tenantId(), settlement.getTripId());
     settlement.close(
@@ -105,9 +108,9 @@ public class SettlementCommandServiceImpl implements SettlementCommandService {
     return settlementRepository.saveAndFlush(settlement);
   }
 
-  private Settlement loadSettlement(UUID settlementId, UUID tenantId) {
+  private Settlement lockSettlement(UUID settlementId, UUID tenantId) {
     return settlementRepository
-        .findByIdAndTenantId(settlementId, tenantId)
+        .findForUpdate(settlementId, tenantId)
         .orElseThrow(() -> new ResourceNotFoundException("La liquidación no existe."));
   }
 }

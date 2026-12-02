@@ -1,6 +1,7 @@
 package com.nexus.rinde.settlement.interfaces.rest.transform;
 
 import com.nexus.rinde.settlement.domain.model.aggregates.Settlement;
+import com.nexus.rinde.settlement.interfaces.rest.resources.ClosedExpenseResource;
 import com.nexus.rinde.settlement.interfaces.rest.resources.SettlementResource;
 
 /** Convierte un agregado Settlement en su representación REST. */
@@ -27,6 +28,16 @@ public class SettlementResourceFromEntityAssembler {
         settlement.getAdvanceBalance(),
         settlement.getCreatedAt(),
         settlement.getUpdatedAt(),
-        pendingExpenseCount);
+        pendingExpenseCount,
+        settlement.getClosedExpenses().stream()
+            .map(
+                expense ->
+                    new ClosedExpenseResource(
+                        expense.getExpenseId(),
+                        expense.getCategory(),
+                        expense.getAmount(),
+                        expense.getCurrency(),
+                        expense.getExpenseDate()))
+            .toList());
   }
 }

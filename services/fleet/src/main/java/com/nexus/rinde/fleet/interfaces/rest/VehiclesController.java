@@ -202,6 +202,7 @@ public class VehiclesController {
   })
   public ResponseEntity<MaintenanceResource> recordMaintenance(
       @PathVariable UUID id, @Valid @RequestBody RecordMaintenanceResource resource) {
+    TenantContext.requireUnrestrictedTenant();
     RecordMaintenanceCommand command =
         MaintenanceResourceAssembler.toCommand(TenantContext.tenantId(), id, resource);
     Maintenance maintenance = maintenanceCommandService.handle(command);

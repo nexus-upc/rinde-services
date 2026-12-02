@@ -83,9 +83,12 @@ public class SettlementQueryServiceImpl implements SettlementQueryService {
         settlementRepository
             .findByIdAndTenantId(query.settlementId(), query.tenantId())
             .orElseThrow(() -> new ResourceNotFoundException(SETTLEMENT_NOT_FOUND_MESSAGE));
+    // Una liquidación cerrada se exporta con su instantánea, no con lo que Expense tenga hoy.
     List<ApprovedExpense> approved =
-        externalExpenseService.findApprovedExpensesByTripId(
-            query.tenantId(), settlement.getTripId());
+        settlement.isClosed()
+            ? settlement.getClosedExpenses().stream().map(c -> c.toApprovedExpense()).toList()
+            : externalExpenseService.findApprovedExpensesByTripId(
+                query.tenantId(), settlement.getTripId());
     return new SettlementExport(settlement, approved);
   }
 

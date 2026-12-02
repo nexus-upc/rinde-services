@@ -48,3 +48,9 @@ Característica: US13 Registrar conductores y verificar vigencia de licencia
     Y que "luis@andes.pe" definió la contraseña "Clave-De-Luis-2026" con su enlace de invitación
     Cuando el conductor "luis@andes.pe" intenta registrar un conductor con licencia "Q11223344"
     Entonces la respuesta tiene código 403
+
+  Escenario: Rechazar el registro de un conductor cuando la suscripción de la empresa está restringida
+    Dado que la suscripción de la empresa con RUC "20123456789" está restringida
+    Cuando el administrador registra el conductor "Juan Perez" con documento "DNI" "10203040", licencia "Q10203040" categoría "A-IIIc" y vencimiento "2028-12-31"
+    Entonces la respuesta tiene código 403
+    Y el mensaje de error contiene "La suscripción está vencida"
