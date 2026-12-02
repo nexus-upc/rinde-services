@@ -200,6 +200,21 @@ public class ExpenseSteps {
   }
 
   @Cuando(
+      "el usuario {string} intenta registrar un gasto de tipo {string} por el monto {string}"
+          + " con clave {string} en el viaje {string}")
+  public void namedUserAttemptsExpense(
+      String email, String category, String amount, String idempotencyKey, String tripName)
+      throws Exception {
+    registerExpense(
+        context.accessTokenOf(email),
+        context.tripIdOf(tripName),
+        category,
+        amount,
+        "HOY+5",
+        idempotencyKey);
+  }
+
+  @Cuando(
       "el conductor intenta registrar un gasto de tipo {string} por el monto {string} en un viaje"
           + " que no existe")
   public void driverAttemptsExpenseOnUnknownTrip(String category, String amount)
@@ -254,6 +269,61 @@ public class ExpenseSteps {
   @Cuando("el administrador {string} abre el comprobante del último gasto registrado")
   public void administratorOpensEvidence(String email) throws Exception {
     openEvidence(email, lastExpenseId());
+  }
+
+  @Cuando("el usuario {string} abre el comprobante del último gasto registrado")
+  public void namedUserOpensEvidence(String email) throws Exception {
+    openEvidence(email, lastExpenseId());
+  }
+
+  @Cuando("el conductor sube el comprobante {string} al gasto {string}")
+  public void driverUploadsEvidenceToNamedExpense(String fileName, String expenseName)
+      throws Exception {
+    uploadTo(context.accessTokenOf(DRIVER), context.expenseIdOf(expenseName), fileName, null);
+  }
+
+  @Cuando("el usuario {string} consulta los gastos del viaje {string}")
+  public void namedUserQueriesTripExpenses(String email, String tripName) throws Exception {
+    context.record(api.listByTrip(context.accessTokenOf(email), context.tripIdOf(tripName)));
+  }
+
+  @Cuando("una persona sin token consulta los gastos del viaje {string}")
+  public void unauthenticatedQueriesTripExpenses(String tripName) throws Exception {
+    context.record(api.listByTrip(null, context.tripIdOf(tripName)));
+  }
+
+  @Cuando("el usuario {string} consulta el detalle de un gasto inexistente")
+  public void userQueriesUnknownExpenseDetail(String email) throws Exception {
+    context.record(api.detail(context.accessTokenOf(email), UUID.randomUUID().toString()));
+  }
+
+  @Y("en la lista de gastos el gasto {string} figura con estado {string}")
+  public void tripExpenseListHasStatus(String expenseName, String expectedStatus) throws Exception {
+    String targetId = context.expenseIdOf(expenseName);
+    JsonNode found = null;
+    for (JsonNode item : context.body()) {
+      if (targetId.equals(item.get("id").asText())) {
+        found = item;
+        break;
+      }
+    }
+    assertThat(found).isNotNull();
+    assertThat(found.get("status").asText()).isEqualTo(expectedStatus);
+  }
+
+  @Cuando("el usuario {string} aprueba el gasto {string}")
+  public void namedUserApprovesExpense(String email, String expenseName) throws Exception {
+    context.record(
+        api.updateStatus(
+            context.accessTokenOf(email), context.expenseIdOf(expenseName), "APPROVED", null));
+  }
+
+  @Cuando("el usuario {string} observa el gasto {string} con el motivo {string}")
+  public void namedUserObservesExpense(String email, String expenseName, String reason)
+      throws Exception {
+    context.record(
+        api.updateStatus(
+            context.accessTokenOf(email), context.expenseIdOf(expenseName), "OBSERVED", reason));
   }
 
   @Y("la respuesta tiene el tipo de contenido {string}")
@@ -339,11 +409,114 @@ public class ExpenseSteps {
             null));
   }
 
+  @Cuando("el administrador {string} intenta aprobar el gasto {string}")
+  public void namedAdminAttemptsApprove(String adminEmail, String expenseName) throws Exception {
+    context.record(
+        api.updateStatus(
+            context.accessTokenOf(adminEmail),
+            context.expenseIdOf(expenseName),
+            "APPROVED",
+            null));
+  }
+
   @Dado("que el administrador {string} aprobó el gasto {string}")
   public void namedAdministratorApprovesExpense(String email, String expenseName) throws Exception {
     context.record(
         api.updateStatus(context.accessTokenOf(email), context.expenseIdOf(expenseName), "APPROVED", null));
     assertThat(context.statusCode()).isEqualTo(200);
+  }
+
+  @Dado(
+      "que el conductor {string} registró el gasto {string} de tipo {string} por el monto {string}"
+          + " en fecha {string} sin evidencia y clave {string} en el viaje {string}")
+  public void namedDriverRegistersDatedExpense(
+      String email,
+      String expenseName,
+      String category,
+      String amount,
+      String date,
+      String idempotencyKey,
+      String tripName)
+      throws Exception {
+    registerExpense(
+        context.accessTokenOf(email),
+        context.tripIdOf(tripName),
+        category,
+        amount,
+        date,
+        idempotencyKey);
+    assertThat(context.statusCode()).isEqualTo(201);
+    rememberLastExpense(expenseName);
+  }
+
+  @Cuando("el usuario {string} consulta la bandeja de gastos con estado {string}")
+  public void userQueriesInboxByStatus(String email, String status) throws Exception {
+    Map<String, String> params = new LinkedHashMap<>();
+    if (!status.isBlank()) {
+      params.put("status", status);
+    }
+    context.record(api.listInbox(context.accessTokenOf(email), params));
+  }
+
+  @Cuando(
+      "el usuario {string} consulta la bandeja de gastos del viaje {string} del conductor {string}"
+          + " desde {string} hasta {string}")
+  public void userQueriesInboxWithFilters(
+      String email, String tripName, String driverEmail, String from, String to) throws Exception {
+    Map<String, String> params = new LinkedHashMap<>();
+    params.put("tripId", context.tripIdOf(tripName));
+    params.put("driverId", context.userIdOf(driverEmail).toString());
+    params.put("from", RelativeDates.resolve(from));
+    params.put("to", RelativeDates.resolve(to));
+    context.record(api.listInbox(context.accessTokenOf(email), params));
+  }
+
+  @Cuando(
+      "el usuario {string} consulta la bandeja de gastos en la página {int} con tamaño {int}")
+  public void userQueriesInboxPage(String email, int page, int size) throws Exception {
+    Map<String, String> params = new LinkedHashMap<>();
+    params.put("page", Integer.toString(page));
+    params.put("size", Integer.toString(size));
+    context.record(api.listInbox(context.accessTokenOf(email), params));
+  }
+
+  @Cuando("el usuario {string} consulta la bandeja de gastos con el parámetro {string} en {string}")
+  public void userQueriesInboxSingleParam(String email, String param, String value)
+      throws Exception {
+    Map<String, String> params = new LinkedHashMap<>();
+    params.put(param, RelativeDates.resolve(value));
+    context.record(api.listInbox(context.accessTokenOf(email), params));
+  }
+
+  @Cuando(
+      "el usuario {string} consulta la bandeja de gastos desde {string} hasta {string}")
+  public void userQueriesInboxByDateRange(String email, String from, String to) throws Exception {
+    Map<String, String> params = new LinkedHashMap<>();
+    params.put("from", RelativeDates.resolve(from));
+    params.put("to", RelativeDates.resolve(to));
+    context.record(api.listInbox(context.accessTokenOf(email), params));
+  }
+
+  @Y("la página de gastos contiene {int} elementos de un total de {int} en {int} páginas")
+  public void expensePageHasTotals(int expectedSize, int totalItems, int totalPages)
+      throws Exception {
+    JsonNode body = context.body();
+    assertThat(body.get("items").size()).isEqualTo(expectedSize);
+    assertThat(body.get("totalItems").asLong()).isEqualTo(totalItems);
+    assertThat(body.get("totalPages").asInt()).isEqualTo(totalPages);
+  }
+
+  @Y("el elemento {int} de la bandeja corresponde al gasto {string}")
+  public void inboxItemMatchesExpense(int index, String expenseName) throws Exception {
+    String actualId = context.body().get("items").get(index).get("id").asText();
+    assertThat(actualId).isEqualTo(context.expenseIdOf(expenseName));
+  }
+
+  @Y("el elemento {int} de la bandeja tiene el comprobante {string}")
+  public void inboxItemHasEvidenceFileName(int index, String expectedFileName) throws Exception {
+    JsonNode evidence = context.body().get("items").get(index).get("evidence");
+    assertThat(evidence).isNotNull();
+    assertThat(evidence.get("fileName").asText()).isEqualTo(expectedFileName);
   }
 
   @Cuando("el conductor sincroniza un lote con un gasto para el viaje {string} y otro para un viaje que"
@@ -422,6 +595,25 @@ public class ExpenseSteps {
     assertThat(first.get("evidence") == null || first.get("evidence").isNull()).isTrue();
   }
 
+  @Cuando(
+      "el conductor {string} sincroniza un lote con un gasto para el viaje {string} y otro para el"
+          + " viaje {string}")
+  public void namedDriverSyncsBatchWithTwoTrips(
+      String email, String firstTrip, String secondTrip) throws Exception {
+    List<Map<String, Object>> items = new ArrayList<>();
+    items.add(syncItem(tripIdOrRandom(firstTrip), "KEY-SYNC-1-" + System.nanoTime()));
+    items.add(syncItem(tripIdOrRandom(secondTrip), "KEY-SYNC-2-" + System.nanoTime()));
+    context.record(api.sync(context.accessTokenOf(email), items));
+  }
+
+  @Cuando("el usuario {string} intenta sincronizar un lote de gastos para el viaje {string}")
+  public void namedUserAttemptsSyncBatch(String email, String tripName) throws Exception {
+    context.record(
+        api.sync(
+            context.accessTokenOf(email),
+            List.of(syncItem(context.tripIdOf(tripName), "KEY-SYNC-ROL-" + System.nanoTime()))));
+  }
+
   @Cuando("una persona sin token sincroniza un lote de gastos para el viaje {string}")
   public void unauthenticatedSyncsBatch(String tripName) throws Exception {
     context.record(
@@ -476,10 +668,14 @@ public class ExpenseSteps {
   /** Sube el comprobante y graba la respuesta. Con size, el archivo tiene ese tamaño exacto. */
   private void uploadTo(String token, String expenseId, String fileName, Integer size)
       throws Exception {
-    byte[] content =
-        size == null
-            ? EvidenceFiles.contentOf(fileName)
-            : EvidenceFiles.sized(fileName, size);
+    byte[] content;
+    if (size == null) {
+      content = EvidenceFiles.contentOf(fileName);
+    } else if (size == 0) {
+      content = new byte[0];
+    } else {
+      content = EvidenceFiles.sized(fileName, size);
+    }
     context.record(api.uploadEvidence(token, expenseId, fileName, content));
   }
 

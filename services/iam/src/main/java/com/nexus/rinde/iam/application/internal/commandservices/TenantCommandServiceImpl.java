@@ -6,6 +6,7 @@ import com.nexus.rinde.iam.domain.model.aggregates.User;
 import com.nexus.rinde.iam.domain.model.commands.ReactivateTenantCommand;
 import com.nexus.rinde.iam.domain.model.commands.RegisterTenantCommand;
 import com.nexus.rinde.iam.domain.model.commands.RestrictTenantCommand;
+import com.nexus.rinde.iam.domain.model.commands.UpdateCurrentTenantProfileCommand;
 import com.nexus.rinde.iam.domain.model.commands.VerifyTenantCommand;
 import com.nexus.rinde.iam.domain.model.valueobjects.AccessToken;
 import com.nexus.rinde.iam.domain.model.valueobjects.Email;
@@ -55,6 +56,14 @@ public class TenantCommandServiceImpl implements TenantCommandService {
     this.passwordEncoder = passwordEncoder;
     this.tokenValidity = tokenValidity;
     this.clock = clock;
+  }
+
+  @Override
+  @Transactional
+  public Tenant handle(UpdateCurrentTenantProfileCommand command) {
+    Tenant tenant = findTenant(command.tenantId());
+    tenant.updateProfile(command.tradeName(), command.phone(), command.address());
+    return tenantRepository.save(tenant);
   }
 
   /**

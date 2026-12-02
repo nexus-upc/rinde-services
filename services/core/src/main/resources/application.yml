@@ -59,16 +59,13 @@ rinde:
     exchange: ${RINDE_EVENTS_EXCHANGE:rinde.events}
     notification:
       queue: ${RINDE_NOTIFICATION_QUEUE:notification.trip-assigned}
-    subscription:
-      queue: ${RINDE_IAM_SUBSCRIPTION_QUEUE:iam.subscription-events}
+      expense-queue: ${RINDE_NOTIFICATION_EXPENSE_QUEUE:notification.expense-registered}
+      incident-queue: ${RINDE_NOTIFICATION_INCIDENT_QUEUE:notification.incident-reported}
+      trip-finished-queue: ${RINDE_NOTIFICATION_TRIP_FINISHED_QUEUE:notification.trip-finished}
   security:
     jwt:
       # Mínimo 32 caracteres.
       secret: ${JWT_SECRET}
-  billing:
-    simulation:
-      enabled: ${RINDE_BILLING_SIMULATION_ENABLED:false}
-      webhook-secret: ${RINDE_BILLING_SIMULATION_WEBHOOK_SECRET}
   iam:
     remote-enabled: ${RINDE_IAM_REMOTE_ENABLED:true}
     base-url: ${IAM_SERVICE_URL:http://localhost:8081}
@@ -84,12 +81,20 @@ rinde:
   incident:
     remote-enabled: ${RINDE_INCIDENT_REMOTE_ENABLED:true}
     base-url: ${INCIDENT_SERVICE_URL:http://localhost:8085}
+  settlement:
+    remote-enabled: ${RINDE_SETTLEMENT_REMOTE_ENABLED:true}
+    base-url: ${SETTLEMENT_SERVICE_URL:http://localhost:8086}
   notification:
     retry:
       # Esperas en minutos antes de cada reintento; tras la quinta falla el aviso queda FAILED.
       delays-minutes: [1, 2, 4, 8, 16]
       # Cada cuánto se revisan los avisos vencidos, en milisegundos.
       poll-delay-ms: 30000
+  push:
+    # Proveedor activo: unavailable o fcm.
+    provider: ${RINDE_PUSH_PROVIDER:unavailable}
+    fcm:
+      credentials-json: ${RINDE_FCM_CREDENTIALS_JSON:}
 
 springdoc:
   api-docs:

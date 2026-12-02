@@ -25,6 +25,12 @@ public class DashboardApi {
     return mockMvc.perform(authorized(get("/api/v1/dashboard/fleet-status"), token));
   }
 
+  public ResultActions getCharts(String token, String from, String to) throws Exception {
+    var request = get("/api/v1/dashboard/charts").param("from", from).param("to", to);
+    if (token != null) request = request.header("Authorization", "Bearer " + token);
+    return mockMvc.perform(request);
+  }
+
   public ResultActions getMetrics(String token) throws Exception {
     return getMetrics(token, null, null);
   }

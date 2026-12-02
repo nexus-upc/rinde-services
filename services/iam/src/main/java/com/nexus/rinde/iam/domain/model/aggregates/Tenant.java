@@ -27,6 +27,8 @@ import org.hibernate.type.SqlTypes;
 public class Tenant extends AuditableAbstractAggregateRoot {
 
   private static final int MAX_TRADE_NAME_LENGTH = 120;
+  private static final int MAX_PHONE_LENGTH = 30;
+  private static final int MAX_ADDRESS_LENGTH = 200;
 
   @Column(name = "trade_name", nullable = false, length = MAX_TRADE_NAME_LENGTH)
   private String tradeName;
@@ -41,6 +43,12 @@ public class Tenant extends AuditableAbstractAggregateRoot {
 
   @Column(name = "access_suspended", nullable = false)
   private boolean accessSuspended;
+
+  @Column(name = "phone", length = 30)
+  private String phone;
+
+  @Column(name = "address", length = 200)
+  private String address;
 
   protected Tenant() {}
 
@@ -100,6 +108,32 @@ public class Tenant extends AuditableAbstractAggregateRoot {
     status = TenantStatus.ACTIVE;
   }
 
+  /** Actualiza los datos editables del perfil de empresa conservando intacto su RUC. */
+  public void updateProfile(String newTradeName, String newPhone, String newAddress) {
+    if (newTradeName != null) {
+      String trimmedName = newTradeName.trim();
+      if (trimmedName.isEmpty() || trimmedName.length() > MAX_TRADE_NAME_LENGTH) {
+        throw new BusinessRuleException(
+            "El nombre comercial es obligatorio y admite hasta 120 caracteres.");
+      }
+      this.tradeName = trimmedName;
+    }
+    if (newPhone != null) {
+      String trimmedPhone = newPhone.trim();
+      if (trimmedPhone.length() > MAX_PHONE_LENGTH) {
+        throw new BusinessRuleException("El teléfono no puede superar los 30 caracteres.");
+      }
+      this.phone = trimmedPhone.isEmpty() ? null : trimmedPhone;
+    }
+    if (newAddress != null) {
+      String trimmedAddress = newAddress.trim();
+      if (trimmedAddress.length() > MAX_ADDRESS_LENGTH) {
+        throw new BusinessRuleException("La dirección no puede superar los 200 caracteres.");
+      }
+      this.address = trimmedAddress.isEmpty() ? null : trimmedAddress;
+    }
+  }
+
   public TenantId getTenantId() {
     return new TenantId(getId());
   }
@@ -130,5 +164,13 @@ public class Tenant extends AuditableAbstractAggregateRoot {
 
   public TenantStatus getAccessStatus() {
     return accessSuspended ? TenantStatus.SUSPENDED : status;
+  }
+
+  public String getPhone() {
+    return phone;
+  }
+
+  public String getAddress() {
+    return address;
   }
 }

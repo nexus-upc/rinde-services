@@ -153,6 +153,26 @@ public class User extends AuditableAbstractAggregateRoot {
     this.status = UserStatus.DISABLED;
   }
 
+  /** Actualiza el nombre completo visible del usuario autenticado. */
+  public void updateProfile(String newFullName) {
+    if (newFullName == null || newFullName.isBlank() || newFullName.trim().length() > 150) {
+      throw new BusinessRuleException(
+          "El nombre completo es obligatorio y admite hasta 150 caracteres.");
+    }
+    this.fullName = newFullName.trim();
+  }
+
+  /** Reemplaza el hash de la contraseña vigente de un usuario activo. */
+  public void changePassword(PasswordHash newPasswordHash) {
+    if (status != UserStatus.ACTIVE) {
+      throw new BusinessRuleException("Solo un usuario activo puede cambiar su contraseña.");
+    }
+    if (newPasswordHash == null) {
+      throw new BusinessRuleException("La nueva contraseña es obligatoria.");
+    }
+    this.passwordHash = newPasswordHash;
+  }
+
   /** Emite un enlace de recuperación; la contraseña actual sigue válida hasta que se use. */
   public void requestPasswordReset(Duration validity, Instant now) {
     if (status != UserStatus.ACTIVE) {

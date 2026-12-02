@@ -14,11 +14,12 @@ Se desarrolla en `develop`. `main` recibe solo las versiones cerradas de cada sp
 | services/fleet | rinde-fleet-service | 0.1.0 | 8083 | rinde_fleet |
 | services/expense | rinde-expense-service | 0.1.0 | 8084 | rinde_expense |
 | services/incident | rinde-incident-service | 0.1.0 | 8085 | rinde_incident |
+| services/settlement | rinde-settlement-service | 0.1.0 | 8086 | rinde_settlement |
 | services/subscription | rinde-subscription-service | 0.1.0 | 8087 | rinde_subscription |
 | services/core | rinde-backend | 0.3.1 | 8080 | rinde |
 | gateway | rinde-gateway | 0.3.0 | 8000 | No aplica |
 
-Core atiende los contextos que siguen en el monolito: Settlement, Notifications y Operations Dashboard. Subscriptions & Billing ya se sirve desde services/subscription; la copia de ese paquete en core no recibe tráfico del gateway y se retira en un sprint siguiente. Consulta a Trip, Fleet, Expense e IAM por HTTP. Core ya no contiene los controladores ni el dominio de esos contextos; solo conserva las fachadas y los clientes HTTP que usa.
+Core atiende los contextos que siguen en el monolito: Notifications y Operations Dashboard. El gateway envía Settlement a services/settlement y Subscriptions & Billing a services/subscription. Consulta a Trip, Fleet, Expense e IAM por HTTP. Core ya no contiene los controladores ni el dominio de esos contextos; solo conserva las fachadas y los clientes HTTP que usa.
 
 El README de cada carpeta detalla su configuración, endpoints, contratos internos y eventos.
 
@@ -52,6 +53,10 @@ docker compose --env-file .env.compose up -d --build
 Levanta el gateway, IAM, Trip, Fleet, Expense, core, RabbitMQ y una instancia de PostgreSQL por servicio. Las bases y el broker no se publican al host y los puertos HTTP escuchan solo en 127.0.0.1. Swagger de todos los servicios: http://localhost:8000/swagger-ui.html.
 
 `pwsh -File tests/deployment/verify.ps1 -Build` levanta un entorno temporal, comprueba el flujo entre procesos y lo elimina. Requiere PowerShell 7.2 o superior.
+
+## Datos de demostración
+
+`pwsh -File scripts/seed-demo.ps1` carga una empresa de demostración idempotente vía HTTP contra el gateway (local o Azure) con flota, conductores, viajes en los cinco estados, adelantos, gastos con comprobante PNG, incidencias y liquidaciones. `pwsh -File scripts/demo-map.ps1` deja tres camiones en ruta y los mueve por carretera para la demostración del mapa. Ver [scripts/README.md](scripts/README.md) y `.env.demo-company.example`.
 
 ## Reglas
 
